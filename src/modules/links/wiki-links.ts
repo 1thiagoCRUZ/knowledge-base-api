@@ -13,7 +13,7 @@ const WIKILINK = /!?\[\[([^[\]\n]+?)\]\]/g;
 const CONTEXT_MAX = 200;
 
 /** Troca blocos e trechos de código por espaços, para não tratar `[[x]]` dentro deles como link. */
-function stripCode(markdown: string): string {
+export function stripCode(markdown: string): string {
   return markdown
     .replace(/(^|\n)(```|~~~)[^\n]*\n[\s\S]*?(\n\2[^\n]*(?=\n|$)|$)/g, (m) =>
       m.replace(/[^\n]/g, ' '),
@@ -32,7 +32,10 @@ export function extractWikiLinks(markdown: string): WikiLink[] {
 
   for (const match of visible.matchAll(WIKILINK)) {
     const inner = match[1];
-    const target = inner.split('|')[0].split('#')[0].trim();
+    // [[pasta/Nota]] aponta para a nota "Nota", como no Obsidian.
+    const target = (
+      inner.split('|')[0].split('#')[0].split('/').pop() ?? ''
+    ).trim();
     const key = slugify(target);
     if (!key || found.has(key)) {
       continue;

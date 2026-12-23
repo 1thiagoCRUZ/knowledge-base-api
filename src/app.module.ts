@@ -9,6 +9,8 @@ import { dataSourceOptions } from './database/data-source';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { TypeOrmExceptionFilter } from './common/filters/typeorm-exception.filter';
 import { AuthModule } from './modules/auth/auth.module';
+import { DailyModule } from './modules/daily/daily.module';
+import { SearchModule } from './modules/search/search.module';
 import { UsersModule } from './modules/users/users.module';
 import { ArticlesModule } from './modules/articles/articles.module';
 import { CategoriesModule } from './modules/categories/categories.module';
@@ -33,6 +35,8 @@ import { HealthController } from './modules/health/health.controller';
     N8nModule,
     PomodoroModule,
     StudyPlansModule,
+    DailyModule,
+    SearchModule,
   ],
   controllers: [HealthController],
   providers: [

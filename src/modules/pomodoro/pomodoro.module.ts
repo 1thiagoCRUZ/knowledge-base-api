@@ -14,5 +14,6 @@ import { PomodoroSessionsService } from './pomodoro-sessions.service';
   ],
   controllers: [PomodoroController],
   providers: [PomodoroSettingsService, PomodoroSessionsService],
+  exports: [PomodoroSettingsService],
 })
 export class PomodoroModule {}

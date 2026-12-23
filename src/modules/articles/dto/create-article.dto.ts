@@ -1,5 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  ArrayMaxSize,
   ArrayUnique,
   IsArray,
   IsBoolean,
@@ -71,6 +72,17 @@ export class CreateArticleDto {
   @IsInt()
   @Min(1)
   seriesPosition?: number;
+
+  @ApiPropertyOptional({
+    type: [String],
+    description: 'Outros nomes da nota: [[apelido]] também leva até ela',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsString({ each: true })
+  @IsNotEmpty({ each: true })
+  aliases?: string[];
 
   @ApiPropertyOptional({ type: [Number] })
   @IsOptional()

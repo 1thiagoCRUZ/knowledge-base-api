@@ -8,8 +8,9 @@ export class CreateTagDto {
 
   @ApiPropertyOptional({ description: 'Gerado a partir do nome se omitido' })
   @IsOptional()
-  @Matches(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, {
-    message: 'slug deve conter apenas letras minúsculas, números e hífens',
+  @Matches(/^[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)*$/, {
+    message:
+      'slug deve conter apenas letras minúsculas, números, hífens e barras (hierarquia)',
   })
   slug?: string;
 }

@@ -9,6 +9,7 @@ import { In, IsNull, Not, Repository } from 'typeorm';
 import { Paginated, paginate } from '../../common/dto/pagination.dto';
 import { PaginationQueryDto } from '../../common/dto/pagination.dto';
 import { slugify } from '../../common/utils/slugify';
+import { escapeLike } from '../../common/utils/tag-slug';
 import { CategoriesService } from '../categories/categories.service';
 import { LinksService } from '../links/links.service';
 import { TagsService } from '../tags/tags.service';
@@ -18,19 +19,43 @@ import {
   Article,
   ARTICLE_SEARCH_VECTOR,
   ArticleSource,
+  ArticleStatus,
 } from './article.entity';
 import { ArticleVersionsService } from './article-versions.service';
 import { CaptureArticleDto } from './dto/capture-article.dto';
 import { CreateArticleDto } from './dto/create-article.dto';
 import { UpdateArticleDto } from './dto/update-article.dto';
 import { ListArticlesQueryDto } from './dto/list-articles-query.dto';
+import { cleanAliases, noteKeys } from './note-keys';
 import { deriveTitle } from './note-title';
 
 const SEARCH_QUERY = `websearch_to_tsquery('portuguese', :search)`;
 
+/**
+ * Delimitadores do trecho destacado. Não são HTML de propósito: o conteúdo é
+ * Markdown cru, e quem exibe decide como escapar e destacar.
+ */
+export const SNIPPET_START = '⟪';
+export const SNIPPET_END = '⟫';
+const SNIPPET_OPTIONS = `StartSel=${SNIPPET_START}, StopSel=${SNIPPET_END}, MaxFragments=2, MaxWords=30, MinWords=12, FragmentDelimiter=…`;
+
+/** Nota numa listagem; `snippet` só vem quando há busca. */
+export type ArticleListItem = Article & { snippet?: string };
+
+export interface ImportedArticleInput {
+  title: string;
+  content: string;
+  aliases: string[];
+  categoryId: number | null;
+  tags: Tag[];
+  externalId: string;
+  status: ArticleStatus;
+  createdAt: Date | null;
+}
+
 /** Aula vinda de uma integração, já com categoria, tags e autor resolvidos. */
 export interface ExternalArticleInput {
-  source: Exclude<ArticleSource, 'manual'>;
+  source: Exclude<ArticleSource, 'manual' | 'daily'>;
   externalId: string;
   title: string;
   content: string;
@@ -73,7 +98,9 @@ export class ArticlesService {
       status: dto.status ?? 'active',
       isPinned: dto.isPinned ?? false,
       isFavorite: dto.isFavorite ?? false,
+      aliases: cleanAliases(dto.aliases ?? []),
     });
+    Object.assign(article, noteKeys(article.title, article.aliases));
 
     const saved = await this.articlesRepository.save(article);
     await this.linksService.sync(userId, saved.id, saved.content);
@@ -98,10 +125,116 @@ export class ArticlesService {
         slug: await this.generateUniqueSlug(userId, title),
         source: 'manual',
         status: 'inbox',
+        aliases: [],
+        ...noteKeys(title, []),
       }),
     );
     await this.linksService.sync(userId, saved.id, saved.content);
     return this.findOne(userId, saved.id);
+  }
+
+  /** Nota vinda de um arquivo importado; guarda o caminho em `externalId`. */
+  async createImported(
+    userId: number,
+    input: ImportedArticleInput,
+  ): Promise<Article> {
+    const aliases = cleanAliases(input.aliases);
+    const saved = await this.articlesRepository.save(
+      this.articlesRepository.create({
+        userId,
+        title: input.title,
+        content: input.content,
+        categoryId: input.categoryId,
+        tags: input.tags,
+        slug: await this.generateUniqueSlug(userId, input.title),
+        source: 'import',
+        externalId: input.externalId,
+        status: input.status,
+        aliases,
+        ...noteKeys(input.title, aliases),
+        ...(input.createdAt && { createdAt: input.createdAt }),
+      }),
+    );
+    await this.linksService.sync(userId, saved.id, saved.content);
+    return saved;
+  }
+
+  /** Já existe nota importada deste arquivo? Evita duplicar ao reimportar. */
+  hasImported(userId: number, externalId: string): Promise<boolean> {
+    return this.articlesRepository.existsBy({
+      userId,
+      source: 'import',
+      externalId,
+    });
+  }
+
+  /** Nota diária de uma data: devolve a existente ou cria uma com o modelo do dia. */
+  async openDaily(
+    userId: number,
+    date: string,
+  ): Promise<{ note: Article; created: boolean }> {
+    const existing = await this.findDailyOrNull(userId, date);
+    if (existing) {
+      return { note: existing, created: false };
+    }
+
+    const tags = await this.tagsService.findOrCreateByNames(userId, ['diário']);
+    try {
+      await this.articlesRepository.save(
+        this.articlesRepository.create({
+          userId,
+          title: date,
+          content: `# ${date}\n\n`,
+          slug: await this.uniqueSlug(userId, date),
+          source: 'daily',
+          externalId: date,
+          status: 'active',
+          tags,
+          aliases: [],
+          ...noteKeys(date, []),
+        }),
+      );
+    } catch (error) {
+      // Duas requisições abrindo o mesmo dia: a segunda só lê o que a primeira criou.
+      const raced = await this.findDailyOrNull(userId, date);
+      if (!raced) throw error;
+      return { note: raced, created: false };
+    }
+    return { note: await this.findDaily(userId, date), created: true };
+  }
+
+  async findDaily(userId: number, date: string): Promise<Article> {
+    const note = await this.findDailyOrNull(userId, date);
+    if (!note) {
+      throw new NotFoundException(`Não há nota diária em ${date}.`);
+    }
+    return note;
+  }
+
+  /** Dias de um mês (YYYY-MM) que têm nota diária, para montar um calendário. */
+  async listDaily(userId: number, month: string) {
+    const rows = await this.articlesRepository
+      .createQueryBuilder('article')
+      .select(['article.id', 'article.title', 'article.externalId'])
+      .where('article.userId = :userId AND article.source = :source', {
+        userId,
+        source: 'daily',
+      })
+      .andWhere('article.externalId LIKE :prefix', { prefix: `${month}-%` })
+      .orderBy('article.externalId', 'ASC')
+      .getMany();
+    return rows.map((row) => ({
+      date: row.externalId as string,
+      id: row.id,
+      title: row.title,
+    }));
+  }
+
+  private findDailyOrNull(userId: number, date: string) {
+    return this.articlesRepository.findOne({
+      where: { userId, source: 'daily', externalId: date },
+      relations: { category: true, tags: true },
+    });
   }
 
   /**
@@ -142,6 +275,8 @@ export class ArticlesService {
     };
 
     article.title = input.title;
+    Object.assign(article, noteKeys(input.title, article.aliases ?? []));
+    article.aliases ??= [];
     article.content = input.content;
     article.categoryId = input.category.id;
     article.category = input.category;
@@ -164,7 +299,7 @@ export class ArticlesService {
   async findAll(
     userId: number,
     query: ListArticlesQueryDto,
-  ): Promise<Paginated<Article>> {
+  ): Promise<Paginated<ArticleListItem>> {
     const qb = this.articlesRepository
       .createQueryBuilder('article')
       .where('article.userId = :userId', { userId });
@@ -179,9 +314,10 @@ export class ArticlesService {
         `EXISTS (
           SELECT 1 FROM article_tags at
           JOIN tag t ON t.id = at."tagId"
-          WHERE at."articleId" = article.id AND t.slug = :tag
+          WHERE at."articleId" = article.id
+            AND (t.slug = :tag OR t.slug LIKE :tagChildren ESCAPE '\\')
         )`,
-        { tag: query.tag },
+        { tag: query.tag, tagChildren: `${escapeLike(query.tag)}/%` },
       );
     }
     if (query.source) {
@@ -235,11 +371,39 @@ export class ArticlesService {
         })
       : [];
     const byId = new Map(articles.map((article) => [article.id, article]));
+    const snippets =
+      query.search && ids.length > 0
+        ? await this.highlights(ids, query.search)
+        : new Map<number, string>();
     const ordered = ids
       .map((id) => byId.get(id))
-      .filter((article): article is Article => article !== undefined);
+      .filter((article): article is Article => article !== undefined)
+      .map((article): ArticleListItem => {
+        const snippet = snippets.get(article.id);
+        return snippet === undefined
+          ? article
+          : Object.assign(article, { snippet });
+      });
 
     return paginate(ordered, total, query);
+  }
+
+  /** Trechos do conteúdo com os termos da busca entre ⟪ e ⟫. */
+  private async highlights(
+    ids: number[],
+    search: string,
+  ): Promise<Map<number, string>> {
+    const rows = await this.articlesRepository
+      .createQueryBuilder('article')
+      .select('article.id', 'id')
+      .addSelect(
+        `ts_headline('portuguese', article.content, ${SEARCH_QUERY}, :options)`,
+        'snippet',
+      )
+      .where('article.id IN (:...ids)', { ids })
+      .setParameters({ search, options: SNIPPET_OPTIONS })
+      .getRawMany<{ id: number; snippet: string }>();
+    return new Map(rows.map((row) => [row.id, row.snippet]));
   }
 
   async findOne(userId: number, id: number): Promise<Article> {
@@ -322,6 +486,10 @@ export class ArticlesService {
     if (dto.isFavorite !== undefined) {
       article.isFavorite = dto.isFavorite;
     }
+    if (dto.aliases !== undefined) {
+      article.aliases = cleanAliases(dto.aliases);
+    }
+    Object.assign(article, noteKeys(article.title, article.aliases));
 
     await this.articlesRepository.save(article);
 
@@ -332,7 +500,11 @@ export class ArticlesService {
     }
     if (contentChanged) {
       await this.linksService.sync(userId, id, article.content);
-    } else if (titleChanged || dto.slug !== undefined) {
+    } else if (
+      titleChanged ||
+      dto.slug !== undefined ||
+      dto.aliases !== undefined
+    ) {
       // Outras notas podem estar esperando por este título ou slug.
       await this.linksService.relinkUnresolved(userId);
     }

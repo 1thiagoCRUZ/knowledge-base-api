@@ -24,6 +24,8 @@ src/
     users/       # /users/me
     articles/    # /articles (notas, inbox, lixeira, versões)
     links/       # [[wikilinks]], backlinks e /graph
+    daily/       # /daily (notas diárias)
+    search/      # /search (notas + tópicos de estudo)
     categories/  # /categories
     tags/        # /tags
     integrations/n8n/  # POST /integrations/n8n/lessons (webhook)
@@ -50,6 +52,12 @@ src/
 | GET | `/articles/:id/backlinks` · `/articles/:id/links` | Quem cita esta nota (com a linha do trecho) / links que saem dela |
 | GET | `/articles/:id/versions[/:versionId]` | Histórico de versões (lista / uma versão completa) |
 | POST | `/articles/:id/versions/:versionId/restore` | Volta a uma versão (o estado atual vira uma versão nova) |
+| POST | `/articles/import` | Importa `.md`/`.txt` ou `.zip` (vault do Obsidian). Multipart, campo `files`; opcional `status`. Ver [Importação](#importação) |
+| GET | `/search?q=` | Busca única: notas (com `snippet`) e tópicos da Tabela de Estudos |
+| GET | `/daily?month=2026-12` | Dias do mês que têm nota diária |
+| POST | `/daily/today` · `/daily/:date` | Abre a nota do dia (cria com o modelo se não existir: 201, senão 200). `today` usa o fuso das configurações do Pomodoro |
+| GET | `/daily/:date` | Só lê a nota do dia (404 se não existir) |
+| GET | `/tags/tree` | Tags em árvore (`estudo/sql` dentro de `estudo`) com contagem de notas |
 | GET | `/graph` | Nós e arestas do grafo. `center` + `depth` (1–5) dão o grafo local; `includeArchived`, `includeUnresolved` |
 | CRUD | `/categories`, `/tags` | `slug` gerado do nome se omitido. Categoria com artigos não pode ser excluída (409) |
 | POST | `/integrations/n8n/lessons` | Webhook do n8n (header `X-API-Key`). Ver abaixo |
@@ -64,7 +72,7 @@ src/
 | GET | `/pomodoro/stats?days=7` | Foco por dia, total do período, "hoje" e aulas mais estudadas |
 | GET | `/health` | Verifica a conexão com o banco |
 
-A busca usa `websearch_to_tsquery('portuguese', ...)`, então aceita `"frase exata"`, `-palavra` e `OR`, e os resultados vêm ordenados por relevância.
+A busca usa `websearch_to_tsquery('portuguese', ...)`, então aceita `"frase exata"`, `-palavra` e `OR`, e os resultados vêm ordenados por relevância. Em `GET /articles?search=` e `GET /search`, cada nota traz `snippet`: trechos do conteúdo com os termos entre `⟪` e `⟫` (não é HTML; escape o texto e troque os delimitadores por `<mark>` no front).
 
 Documentação interativa: **http://localhost:3000/api**. Use o botão *Authorize* com o token do login.
 
@@ -109,9 +117,26 @@ Regras:
 
 **Grafo.** `GET /graph` devolve `{ nodes, edges }`. Cada nó tem `id`, `title`, `slug`, `status`, `isPinned`, `categoryId`, `tags` (slugs) e `linkCount` (0 = nota órfã). Com `includeUnresolved=true` entram nós "fantasma" (`unresolved: true`, id `unresolved:<chave>`) para as notas que ainda não existem. `?center=<id>&depth=2` devolve só a vizinhança de uma nota (o grafo local).
 
+**Apelidos.** `aliases` (ex.: `["Index", "Índice"]`) fazem `[[Index]]` levar até a nota. A ordem de resolução é slug, título e depois apelido.
+
+**Tags hierárquicas.** Uma barra no nome cria níveis: `estudo/sql` fica dentro de `estudo`. `GET /articles?tag=estudo` traz as notas de `estudo` **e** de todas as filhas. `GET /tags/tree` devolve a árvore com `count` (notas da própria tag) e `total` (com as filhas, sem repetir nota).
+
+**Notas diárias.** Uma por dia, com título `YYYY-MM-DD` e a tag `diário`; por isso `[[2026-12-22]]` em qualquer nota leva até ela.
+
 **Lixeira.** `DELETE /articles/:id` não apaga: a nota some das listagens e do grafo e fica 30 dias na lixeira, quando uma rotina diária (3h) a exclui de vez. O slug dela fica livre enquanto isso.
 
 **Versões.** Cada edição de título ou conteúdo guarda o estado anterior (no máximo uma por 5 minutos, para o autosave não encher o histórico; até 50 por nota).
+
+### Importação
+
+`POST /articles/import` (multipart, campo `files`, até 500 notas) aceita `.md`, `.markdown`, `.txt` e `.zip`. Dentro do zip, `.obsidian/`, pastas ocultas e arquivos que não são texto são ignorados.
+
+- **Frontmatter YAML:** `title`, `tags`, `aliases` e `created`/`date` (vira a data de criação). Sem `title`, vale o primeiro `# Título` e depois o nome do arquivo.
+- **Tags:** as do frontmatter e as `#tags` do corpo (fora de blocos de código); `#a/b` vira hierarquia.
+- **Pastas:** a pasta de primeiro nível vira categoria. Se tudo está dentro de uma única pasta (a raiz do vault), ela é descartada.
+- **Links:** `[[pasta/Nota]]` aponta para "Nota", como no Obsidian.
+- **Reimportar** o mesmo caminho não duplica: o arquivo vem como `skipped` ("já importado"). Um arquivo com erro também vai para `skipped` sem derrubar os outros.
+- Resposta: `{ imported, skipped: [{ file, reason }], notes: [{ id, title, slug }] }`.
 
 ## Tabela de Estudos
 

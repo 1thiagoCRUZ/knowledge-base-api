@@ -1,7 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { IsNull, Repository } from 'typeorm';
-import { slugify } from '../../common/utils/slugify';
+import { In, IsNull, Raw, Repository } from 'typeorm';
 import { Article, ArticleStatus } from '../articles/article.entity';
 import { GraphQueryDto } from './dto/graph-query.dto';
 import { NoteLink } from './note-link.entity';
@@ -49,7 +48,10 @@ export class LinksService {
     await this.linksRepository.delete({ sourceId, userId });
 
     if (parsed.length > 0) {
-      const resolver = await this.buildResolver(userId);
+      const resolver = await this.buildResolver(
+        userId,
+        parsed.map((link) => link.key),
+      );
       await this.linksRepository.insert(
         parsed
           .map((link) => ({
@@ -76,7 +78,9 @@ export class LinksService {
     });
     if (pending.length === 0) return;
 
-    const resolver = await this.buildResolver(userId);
+    const resolver = await this.buildResolver(userId, [
+      ...new Set(pending.map((link) => link.targetKey)),
+    ]);
     for (const link of pending) {
       const targetId = resolver(link.targetKey);
       if (targetId !== null && targetId !== link.sourceId) {
@@ -241,24 +245,42 @@ export class LinksService {
   }
 
   /**
-   * Casa a chave de um link com uma nota: primeiro pelo slug, depois pelo título.
-   * Em empate vale a nota mais antiga.
+   * Casa as chaves de links com notas: primeiro pelo slug, depois pelo título
+   * e por fim pelos apelidos. Em empate vale a nota mais antiga.
+   * Busca só as notas candidatas, usando os índices de titleKey e aliasKeys.
    */
-  private async buildResolver(userId: number) {
-    const notes = await this.articlesRepository.find({
-      where: { userId },
-      select: { id: true, title: true, slug: true },
-      order: { id: 'ASC' },
-    });
+  private async buildResolver(userId: number, keys: string[]) {
+    const candidates = keys.length
+      ? await this.articlesRepository.find({
+          where: [
+            { userId, slug: In(keys) },
+            { userId, titleKey: In(keys) },
+            {
+              userId,
+              aliasKeys: Raw((column) => `${column} && :keys::varchar[]`, {
+                keys,
+              }),
+            },
+          ],
+          select: { id: true, slug: true, titleKey: true, aliasKeys: true },
+          order: { id: 'ASC' },
+        })
+      : [];
+
     const bySlug = new Map<string, number>();
     const byTitle = new Map<string, number>();
-    for (const note of notes) {
+    const byAlias = new Map<string, number>();
+    for (const note of candidates) {
       if (!bySlug.has(note.slug)) bySlug.set(note.slug, note.id);
-      const titleKey = slugify(note.title);
-      if (titleKey && !byTitle.has(titleKey)) byTitle.set(titleKey, note.id);
+      if (note.titleKey && !byTitle.has(note.titleKey)) {
+        byTitle.set(note.titleKey, note.id);
+      }
+      for (const alias of note.aliasKeys ?? []) {
+        if (!byAlias.has(alias)) byAlias.set(alias, note.id);
+      }
     }
     return (key: string): number | null =>
-      bySlug.get(key) ?? byTitle.get(key) ?? null;
+      bySlug.get(key) ?? byTitle.get(key) ?? byAlias.get(key) ?? null;
   }
 
   private async assertOwned(userId: number, id: number): Promise<void> {

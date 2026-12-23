@@ -23,14 +23,15 @@ Legenda: ✅ feito · 🚧 em andamento · ⬜ pendente
 
 | # | Item | Estado |
 |---|---|---|
-| 8 | Busca melhor: trecho destacado (`ts_headline`), busca nos tópicos de estudo | ⬜ |
-| 9 | Busca semântica (`pgvector` + embeddings) | ⬜ |
+| 8 | Busca melhor: trecho destacado (`ts_headline`) e `GET /search` que cobre notas e tópicos de estudo | ✅ |
+| 9 | Busca semântica (`pgvector` + embeddings). **Falta decidir o provedor de embeddings e como rodar pgvector** | ⬜ |
 | 10 | Notas relacionadas por similaridade | ⬜ |
-| 11 | Notas diárias (`GET /daily/:date` cria se não existir) | ⬜ |
+| 11 | Notas diárias: `POST /daily/today`, `POST /daily/:date`, calendário do mês | ✅ |
 | 12 | Resumo (TL;DR + pontos-chave) por IA | ⬜ |
-| 13 | Importar `.md`/`.txt` e vault do Obsidian (zip) | ⬜ |
-| 13b | Tags hierárquicas (`estudo/sql`), aliases de nota, transclusão `![[nota]]`, links para blocos | ⬜ |
-| 13c | Resolver links por índice no banco (hoje é em memória, ok até alguns milhares de notas) | ⬜ |
+| 13 | Importar `.md`/`.txt` e vault do Obsidian (zip), com frontmatter e `#tags` | ✅ |
+| 13b | Tags hierárquicas (`estudo/sql`) com árvore e filtro por prefixo, aliases de nota | ✅ |
+| 13d | Links para blocos (`[[nota#^id]]`) e transclusão resolvida no servidor (hoje `![[nota]]` já conta como link; quem renderiza é o front) | ⬜ |
+| 13c | Resolver links por índice no banco (`titleKey` / `aliasKeys`), sem varrer todas as notas | ✅ |
 
 ## Fase 3 — Reter o que você estuda
 

@@ -33,6 +33,12 @@ export class TagsController {
     return this.tagsService.findAll(user.id);
   }
 
+  /** Tags em árvore (`estudo/sql` dentro de `estudo`), com contagem de notas. */
+  @Get('tree')
+  tree(@CurrentUser() user: AuthenticatedUser) {
+    return this.tagsService.tree(user.id);
+  }
+
   @Get(':id')
   findOne(
     @CurrentUser() user: AuthenticatedUser,

@@ -30,7 +30,7 @@ describe('ArticlesService', () => {
     >
   >;
   let categories: { findOne: jest.Mock };
-  let tags: { findByIds: jest.Mock };
+  let tags: { findByIds: jest.Mock; findOrCreateByNames: jest.Mock };
   let links: { sync: jest.Mock; relinkUnresolved: jest.Mock };
   let versions: { snapshot: jest.Mock; findOne: jest.Mock };
 
@@ -49,7 +49,10 @@ describe('ArticlesService', () => {
       findAndCount: jest.fn(),
     } as never;
     categories = { findOne: jest.fn().mockResolvedValue({ id: 1 }) };
-    tags = { findByIds: jest.fn().mockResolvedValue([]) };
+    tags = {
+      findByIds: jest.fn().mockResolvedValue([]),
+      findOrCreateByNames: jest.fn().mockResolvedValue([]),
+    };
     links = {
       sync: jest.fn().mockResolvedValue(undefined),
       relinkUnresolved: jest.fn().mockResolvedValue(undefined),
@@ -172,7 +175,8 @@ describe('ArticlesService', () => {
         slug: 'antigo',
         categoryId: 1,
         status: 'active',
-      }) as Article;
+        aliases: [],
+      }) as unknown as Article;
 
     it('não altera o slug quando só o título muda', async () => {
       repo.findOne.mockResolvedValue(existing());
@@ -218,6 +222,28 @@ describe('ArticlesService', () => {
       );
     });
 
+    it('grava apelidos limpos e as chaves de resolução, e religa pendentes', async () => {
+      repo.findOne.mockResolvedValue(existing());
+      await service.update(7, 1, { aliases: [' Index ', 'index', 'Índice'] });
+      expect(repo.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          aliases: ['Index', 'Índice'],
+          aliasKeys: ['index', 'indice'],
+          titleKey: 'antigo',
+        }),
+      );
+      expect(links.relinkUnresolved).toHaveBeenCalledWith(7);
+      expect(versions.snapshot).not.toHaveBeenCalled();
+    });
+
+    it('atualiza titleKey quando o título muda', async () => {
+      repo.findOne.mockResolvedValue(existing());
+      await service.update(7, 1, { title: 'Título Novo' });
+      expect(repo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ titleKey: 'titulo-novo' }),
+      );
+    });
+
     it('arquiva pelo status', async () => {
       repo.findOne.mockResolvedValue(existing());
       await service.update(7, 1, { status: 'archived' });
@@ -235,7 +261,8 @@ describe('ArticlesService', () => {
         content: 'atual',
         slug: 'atual',
         categoryId: null,
-      } as Article;
+        aliases: [],
+      } as unknown as Article;
       repo.findOne.mockResolvedValue(current);
       versions.findOne.mockResolvedValue({ title: 'Velho', content: 'velho' });
 
@@ -326,6 +353,52 @@ describe('ArticlesService', () => {
         ConflictException,
       );
       expect(repo.save).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('nota diária', () => {
+    it('devolve a existente sem criar outra', async () => {
+      repo.findOne.mockResolvedValue({ id: 5 } as Article);
+      const { note, created } = await service.openDaily(7, '2026-12-22');
+      expect(created).toBe(false);
+      expect(note.id).toBe(5);
+      expect(repo.save).not.toHaveBeenCalled();
+      expect(repo.findOne).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { userId: 7, source: 'daily', externalId: '2026-12-22' },
+        }),
+      );
+    });
+
+    it('cria com título, modelo e tag "diário" quando não existe', async () => {
+      repo.findOne
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ id: 1 } as Article);
+      tags.findOrCreateByNames.mockResolvedValue([{ id: 3 }]);
+      const { created } = await service.openDaily(7, '2026-12-22');
+      expect(created).toBe(true);
+      expect(tags.findOrCreateByNames).toHaveBeenCalledWith(7, ['diário']);
+      expect(repo.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: '2026-12-22',
+          slug: '2026-12-22',
+          content: '# 2026-12-22\n\n',
+          source: 'daily',
+          externalId: '2026-12-22',
+          status: 'active',
+          titleKey: '2026-12-22',
+        }),
+      );
+    });
+
+    it('se outra requisição criou primeiro, devolve a dela', async () => {
+      repo.findOne
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ id: 8 } as Article);
+      repo.save.mockRejectedValueOnce(new Error('unique violation'));
+      const { note, created } = await service.openDaily(7, '2026-12-22');
+      expect(created).toBe(false);
+      expect(note.id).toBe(8);
     });
   });
 
@@ -454,7 +527,8 @@ describe('ArticlesService', () => {
         title: 'T',
         content: 'c',
         categoryId: 1,
-      } as Article);
+        aliases: [],
+      } as unknown as Article);
       await service.update(7, 1, { categoryId: 9 });
       expect(categories.findOne).toHaveBeenCalledWith(7, 9);
     });

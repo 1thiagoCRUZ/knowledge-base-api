@@ -102,6 +102,38 @@ export class StudyPlansService {
     });
   }
 
+  /** Busca full-text nos tópicos (título, módulo e anotações), só nos planos do usuário. */
+  async searchTopics(userId: number, search: string, limit: number) {
+    const vector = `to_tsvector('portuguese', topic.title || ' ' || coalesce(topic.module, '') || ' ' || coalesce(topic.notes, ''))`;
+    const query = `websearch_to_tsquery('portuguese', :search)`;
+    const rows = await this.topicsRepository
+      .createQueryBuilder('topic')
+      .innerJoin('topic.plan', 'plan', 'plan.userId = :userId', { userId })
+      .select([
+        'topic.id',
+        'topic.planId',
+        'topic.title',
+        'topic.module',
+        'topic.status',
+        'topic.articleId',
+        'plan.title',
+      ])
+      .where(`${vector} @@ ${query}`, { search })
+      .orderBy(`ts_rank(${vector}, ${query})`, 'DESC')
+      .addOrderBy('topic.id', 'ASC')
+      .limit(limit)
+      .getMany();
+    return rows.map((topic) => ({
+      id: topic.id,
+      planId: topic.planId,
+      planTitle: topic.plan.title,
+      title: topic.title,
+      module: topic.module,
+      status: topic.status,
+      articleId: topic.articleId,
+    }));
+  }
+
   async findOne(userId: number, id: number) {
     const plan = await this.findOwnedPlan(userId, id);
     const topics = await this.topicsRepository

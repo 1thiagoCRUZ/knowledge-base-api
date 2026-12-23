@@ -10,14 +10,19 @@ import {
   Patch,
   Post,
   Query,
+  UploadedFiles,
+  UseInterceptors,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { FilesInterceptor } from '@nestjs/platform-express';
+import { ApiBearerAuth, ApiConsumes, ApiTags } from '@nestjs/swagger';
 import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { PaginationQueryDto } from '../../common/dto/pagination.dto';
 import { LinksService } from '../links/links.service';
 import { ArticleVersionsService } from './article-versions.service';
 import { ArticlesService } from './articles.service';
+import { ImportOptionsDto } from './dto/import-options.dto';
+import { ImportService, MAX_IMPORT_FILES } from './import/import.service';
 import { CaptureArticleDto } from './dto/capture-article.dto';
 import { CreateArticleDto } from './dto/create-article.dto';
 import { UpdateArticleDto } from './dto/update-article.dto';
@@ -31,6 +36,7 @@ export class ArticlesController {
     private readonly articlesService: ArticlesService,
     private readonly versionsService: ArticleVersionsService,
     private readonly linksService: LinksService,
+    private readonly importService: ImportService,
   ) {}
 
   @Post()
@@ -48,6 +54,26 @@ export class ArticlesController {
     @CurrentUser() user: AuthenticatedUser,
   ) {
     return this.articlesService.capture(user.id, dto);
+  }
+
+  /**
+   * Importa arquivos `.md`/`.txt` ou um `.zip` (vault do Obsidian). Campo
+   * multipart `files`. Lê frontmatter (title, tags, aliases, created) e #tags;
+   * a pasta de primeiro nível vira categoria.
+   */
+  @Post('import')
+  @ApiConsumes('multipart/form-data')
+  @UseInterceptors(
+    FilesInterceptor('files', MAX_IMPORT_FILES, {
+      limits: { fileSize: 25 * 1024 * 1024 },
+    }),
+  )
+  import(
+    @CurrentUser() user: AuthenticatedUser,
+    @UploadedFiles() files: Express.Multer.File[],
+    @Body() options: ImportOptionsDto,
+  ) {
+    return this.importService.importFiles(user.id, files, options.status);
   }
 
   @Get()

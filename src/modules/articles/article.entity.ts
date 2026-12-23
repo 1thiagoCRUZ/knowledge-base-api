@@ -23,7 +23,7 @@ import { Tag } from '../tags/tag.entity';
  */
 export const ARTICLE_SEARCH_VECTOR = `to_tsvector('portuguese', article.title || ' ' || article.content)`;
 
-export const ARTICLE_SOURCES = ['manual', 'n8n'] as const;
+export const ARTICLE_SOURCES = ['manual', 'n8n', 'daily', 'import'] as const;
 export type ArticleSource = (typeof ARTICLE_SOURCES)[number];
 
 /** inbox: ainda não revisada · active: nota em uso · archived: guardada fora do caminho. */
@@ -48,6 +48,8 @@ export type ArticleStatus = (typeof ARTICLE_STATUSES)[number];
   },
 )
 @Index('IDX_article_search', { synchronize: false })
+@Index('IDX_article_aliasKeys', { synchronize: false })
+@Index('IDX_article_userId_titleKey', ['userId', 'titleKey'])
 export class Article {
   @PrimaryGeneratedColumn()
   id: number;
@@ -81,6 +83,20 @@ export class Article {
   /** Conteúdo em Markdown. */
   @Column({ type: 'text' })
   content: string;
+
+  /** Outros nomes da nota; `[[apelido]]` leva até ela. */
+  @Column({ type: 'varchar', array: true, default: () => `'{}'` })
+  aliases: string[];
+
+  /** Slug do título, para casar com `[[links]]` sem varrer as notas. */
+  @Exclude({ toPlainOnly: true })
+  @Column({ type: 'varchar', default: '' })
+  titleKey: string;
+
+  /** Slug de cada apelido. */
+  @Exclude({ toPlainOnly: true })
+  @Column({ type: 'varchar', array: true, default: () => `'{}'` })
+  aliasKeys: string[];
 
   @Column({ type: 'varchar', length: 20, default: 'inbox' })
   status: ArticleStatus;

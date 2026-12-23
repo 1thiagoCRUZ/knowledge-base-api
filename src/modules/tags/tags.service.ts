@@ -5,7 +5,8 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
-import { slugify } from '../../common/utils/slugify';
+import { tagSlug } from '../../common/utils/tag-slug';
+import { buildTagTree, TagRow } from './tag-tree';
 import { Tag } from './tag.entity';
 import { CreateTagDto } from './dto/create-tag.dto';
 import { UpdateTagDto } from './dto/update-tag.dto';
@@ -33,6 +34,21 @@ export class TagsService {
     });
   }
 
+  /** Árvore de tags (`estudo/sql` fica dentro de `estudo`) com a contagem de notas. */
+  async tree(userId: number) {
+    const rows = await this.tagsRepository.query<TagRow[]>(
+      `SELECT t.id, t.name, t.slug,
+              COALESCE(array_agg(a.id) FILTER (WHERE a.id IS NOT NULL), '{}') AS "articleIds"
+         FROM tag t
+         LEFT JOIN article_tags at ON at."tagId" = t.id
+         LEFT JOIN article a ON a.id = at."articleId" AND a."deletedAt" IS NULL
+        WHERE t."userId" = $1
+        GROUP BY t.id`,
+      [userId],
+    );
+    return buildTagTree(rows);
+  }
+
   /**
    * Retorna as tags pelo nome, criando as que não existem (casadas pelo slug).
    * O INSERT ... ON CONFLICT DO NOTHING evita erro se duas requisições
@@ -41,7 +57,7 @@ export class TagsService {
   async findOrCreateByNames(userId: number, names: string[]): Promise<Tag[]> {
     const bySlug = new Map<string, string>();
     for (const name of names) {
-      const slug = slugify(name);
+      const slug = tagSlug(name);
       if (slug && !bySlug.has(slug)) {
         bySlug.set(slug, name.trim());
       }
@@ -107,7 +123,7 @@ export class TagsService {
   }
 
   private resolveSlug(slug: string | undefined, name: string): string {
-    const resolved = slug ?? slugify(name);
+    const resolved = slug ?? tagSlug(name);
     if (!resolved) {
       throw new BadRequestException('Não foi possível gerar um slug válido.');
     }

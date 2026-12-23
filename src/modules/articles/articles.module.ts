@@ -8,6 +8,7 @@ import { ArticleVersion } from './article-version.entity';
 import { ArticleVersionsService } from './article-versions.service';
 import { ArticlesService } from './articles.service';
 import { ArticlesController } from './articles.controller';
+import { ImportService } from './import/import.service';
 import { TrashPurgeService } from './trash-purge.service';
 
 @Module({
@@ -18,7 +19,12 @@ import { TrashPurgeService } from './trash-purge.service';
     LinksModule,
   ],
   controllers: [ArticlesController],
-  providers: [ArticlesService, ArticleVersionsService, TrashPurgeService],
+  providers: [
+    ArticlesService,
+    ArticleVersionsService,
+    ImportService,
+    TrashPurgeService,
+  ],
   exports: [ArticlesService],
 })
 export class ArticlesModule {}

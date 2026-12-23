@@ -9,6 +9,8 @@ const note = (id: number, title: string, extra: Partial<Article> = {}) =>
     id,
     title,
     slug: title.toLowerCase().replace(/\s+/g, '-'),
+    titleKey: title.toLowerCase().replace(/\s+/g, '-'),
+    aliasKeys: [],
     status: 'active',
     isPinned: false,
     categoryId: null,
