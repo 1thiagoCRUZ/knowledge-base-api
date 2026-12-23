@@ -1,6 +1,6 @@
 # Base de Conhecimento API
 
-API da minha base de conhecimento pessoal: artigos/aulas em **Markdown**, organizados por **categorias**, **tags** e **séries**, com **busca full-text** em português uma **Tabela de Estudos** (planos divididos em tópicos) e um **timer Pomodoro** com estatísticas de estudo. As aulas podem ser geradas por um workflow do **n8n** e chegam via webhook como rascunho para revisão.
+API do meu **second brain**: notas/aulas em **Markdown** ligadas por `[[wikilinks]]` (com backlinks e dados para um **grafo** estilo Obsidian), captura rápida em uma **inbox**, lixeira, histórico de versões, **categorias**, **tags** e **séries**, com **busca full-text** em português, uma **Tabela de Estudos** (planos divididos em tópicos) e um **timer Pomodoro** com estatísticas de estudo. As aulas podem ser geradas por um workflow do **n8n** e chegam via webhook na inbox para revisão. O plano de evolução está em [ROADMAP.md](ROADMAP.md).
 
 Por enquanto é **monousuário**. Não há cadastro público: o único usuário é criado por um script (`npm run seed:admin`), e todas as rotas exigem login, exceto `/auth/login`, `/health` e o webhook do n8n (que usa chave de API).
 
@@ -22,7 +22,8 @@ src/
   modules/
     auth/        # POST /auth/login
     users/       # /users/me
-    articles/    # /articles
+    articles/    # /articles (notas, inbox, lixeira, versões)
+    links/       # [[wikilinks]], backlinks e /graph
     categories/  # /categories
     tags/        # /tags
     integrations/n8n/  # POST /integrations/n8n/lessons (webhook)
@@ -38,9 +39,18 @@ src/
 | POST | `/auth/login` | Retorna `access_token` (limite de 5 tentativas/min) |
 | GET / PATCH | `/users/me` | Ver/editar nome e e-mail |
 | PATCH | `/users/me/password` | Trocar senha (exige a atual) |
-| GET | `/articles` | Lista paginada. Filtros: `search`, `categoryId`, `tag` (slug), `series`, `source` (`manual`/`n8n`), `status` (`published`/`draft`), `page`, `limit` |
+| GET | `/articles` | Lista paginada. Filtros: `search`, `categoryId`, `tag` (slug), `series`, `source` (`manual`/`n8n`), `status` (`inbox`/`active`/`archived`; sem filtro, as arquivadas ficam de fora), `pinned`, `favorite`, `page`, `limit`. Fixadas vêm primeiro |
+| POST | `/articles/capture` | **Captura rápida**: só `content` é obrigatório. Título vem da primeira linha; nasce na `inbox`, sem categoria |
 | GET | `/articles/:id` · `/articles/slug/:slug` | Detalhe com categoria e tags |
-| POST / PATCH / DELETE | `/articles[/:id]` | CRUD. `slug` é gerado do título se omitido; `tagIds` define as tags |
+| POST / PATCH | `/articles[/:id]` | `slug` é gerado do título se omitido; `tagIds` define as tags; `categoryId` é opcional (`null` no PATCH remove); `status`, `isPinned`, `isFavorite` |
+| DELETE | `/articles/:id` | Manda para a **lixeira** |
+| GET / DELETE | `/articles/trash` | Lista a lixeira / esvazia (`{ deleted: n }`) |
+| POST | `/articles/:id/restore` | Tira da lixeira (se o slug foi tomado nesse meio-tempo, ganha sufixo) |
+| DELETE | `/articles/:id/permanent` | Exclui de vez (só se já estiver na lixeira) |
+| GET | `/articles/:id/backlinks` · `/articles/:id/links` | Quem cita esta nota (com a linha do trecho) / links que saem dela |
+| GET | `/articles/:id/versions[/:versionId]` | Histórico de versões (lista / uma versão completa) |
+| POST | `/articles/:id/versions/:versionId/restore` | Volta a uma versão (o estado atual vira uma versão nova) |
+| GET | `/graph` | Nós e arestas do grafo. `center` + `depth` (1–5) dão o grafo local; `includeArchived`, `includeUnresolved` |
 | CRUD | `/categories`, `/tags` | `slug` gerado do nome se omitido. Categoria com artigos não pode ser excluída (409) |
 | POST | `/integrations/n8n/lessons` | Webhook do n8n (header `X-API-Key`). Ver abaixo |
 | GET / POST | `/study-plans` | Lista os planos com progresso / cria um plano (já pode vir com `topics`) |
@@ -60,7 +70,7 @@ Documentação interativa: **http://localhost:3000/api**. Use o botão *Authoriz
 
 ## Integração com n8n
 
-Quando o workflow termina de gerar uma aula, ele envia para a API, que salva como **rascunho**. Você revisa e publica com `PATCH /articles/:id` (`{ "isPublished": true }`).
+Quando o workflow termina de gerar uma aula, ele envia para a API, que salva na **inbox**. Você revisa e move para `active` com `PATCH /articles/:id` (`{ "status": "active" }`).
 
 1. Gere uma chave e coloque em `N8N_API_KEY` no `.env` (mínimo de 32 caracteres). Sem ela, o webhook responde 503.
 2. No n8n, adicione um nó **HTTP Request** no fim do workflow:
@@ -86,10 +96,22 @@ Quando o workflow termina de gerar uma aula, ele envia para a API, que salva com
 
 Regras:
 - `category` e `tags` vão **por nome**; as que não existirem são criadas.
-- `externalId` identifica a aula. Reenviar o mesmo ID (ex.: retry do n8n) **atualiza** o rascunho em vez de duplicar. Use algo estável, como o slug do assunto. Não use o ID da execução, que muda a cada vez.
-- Se a aula já foi **publicada**, a API responde `409` e não sobrescreve sua versão revisada.
+- `externalId` identifica a aula. Reenviar o mesmo ID (ex.: retry do n8n) **atualiza** a aula da inbox em vez de duplicar. Use algo estável, como o slug do assunto. Não use o ID da execução, que muda a cada vez.
+- Se a aula já foi **revisada** (saiu da inbox), a API responde `409` e não sobrescreve a sua versão.
 - `series` e `seriesPosition` são opcionais e servem para agrupar aulas de um curso (`GET /articles?series=SQL do zero` lista em ordem).
-- Respostas: `201` (criada) ou `200` (atualizada), com `{ status, id, slug, isPublished }`.
+- Respostas: `201` (criada) ou `200` (atualizada), com `{ status, id, slug, noteStatus }`.
+
+## Notas, links e grafo
+
+**Ciclo de vida** (`status`): `inbox` (ainda não revisada; é onde caem a captura rápida e o n8n) → `active` (nota em uso) → `archived` (guardada, fora das listagens e do grafo por padrão). Criar uma nota completa com `POST /articles` já a deixa `active`.
+
+**Wikilinks.** No Markdown, `[[Título]]`, `[[Título|apelido]]`, `[[Título#seção]]` e `![[Título]]` ligam a outra nota. A API casa o texto com o **slug** e depois com o **título** (sem acento e sem diferenciar maiúsculas); em empate, vale a nota mais antiga. Links dentro de blocos de código são ignorados, e links para a própria nota também. Se o alvo ainda não existe, o link fica guardado como **não resolvido** e se liga sozinho quando a nota for criada ou renomeada.
+
+**Grafo.** `GET /graph` devolve `{ nodes, edges }`. Cada nó tem `id`, `title`, `slug`, `status`, `isPinned`, `categoryId`, `tags` (slugs) e `linkCount` (0 = nota órfã). Com `includeUnresolved=true` entram nós "fantasma" (`unresolved: true`, id `unresolved:<chave>`) para as notas que ainda não existem. `?center=<id>&depth=2` devolve só a vizinhança de uma nota (o grafo local).
+
+**Lixeira.** `DELETE /articles/:id` não apaga: a nota some das listagens e do grafo e fica 30 dias na lixeira, quando uma rotina diária (3h) a exclui de vez. O slug dela fica livre enquanto isso.
+
+**Versões.** Cada edição de título ou conteúdo guarda o estado anterior (no máximo uma por 5 minutos, para o autosave não encher o histórico; até 50 por nota).
 
 ## Tabela de Estudos
 

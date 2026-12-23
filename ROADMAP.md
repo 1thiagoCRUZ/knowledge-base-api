@@ -1,0 +1,75 @@
+# Roadmap — Second Brain
+
+Objetivo: transformar a API em um **second brain no estilo Obsidian**: notas em Markdown ligadas por `[[wikilinks]]`, com backlinks, **grafo visual** (a API entrega os dados; o front desenha), captura rápida, histórico, busca boa e, mais adiante, revisão espaçada e um assistente que responde só com as suas notas.
+
+Decisão de modelo: **nota e aula são a mesma entidade** (`Article`). Uma aula gerada pelo n8n é uma nota com `source = n8n` que nasce na inbox.
+
+Legenda: ✅ feito · 🚧 em andamento · ⬜ pendente
+
+## Fase 1 — Fundação do cérebro
+
+| # | Item | Estado |
+|---|---|---|
+| 1 | **Inbox / captura rápida**: `POST /articles/capture` só com `content`; título deriva da primeira linha; nasce em `inbox` | ✅ |
+| 2 | **Categoria opcional** nas notas | ✅ |
+| 3 | **Wikilinks e backlinks**: `[[Título]]`, `[[Título\|alias]]`, `[[Título#seção]]`; `GET /articles/:id/backlinks` e `/links`; links quebrados ficam guardados | ✅ |
+| 3b | **Dados do grafo**: `GET /graph` (nós, arestas, órfãs, links não resolvidos) e grafo local (`?center=&depth=`) | ✅ |
+| 4 | **Lixeira**: soft delete, listar, restaurar, excluir de vez, esvaziar, limpeza automática após 30 dias | ✅ |
+| 5 | **Histórico de versões**: listar, ver e restaurar | ✅ |
+| 6 | **Fixar e favoritar** notas | ✅ |
+| 7 | **Ciclo de vida** `inbox → active → archived` no lugar de `isPublished` | ✅ |
+
+## Fase 2 — Recuperar e conectar
+
+| # | Item | Estado |
+|---|---|---|
+| 8 | Busca melhor: trecho destacado (`ts_headline`), busca nos tópicos de estudo | ⬜ |
+| 9 | Busca semântica (`pgvector` + embeddings) | ⬜ |
+| 10 | Notas relacionadas por similaridade | ⬜ |
+| 11 | Notas diárias (`GET /daily/:date` cria se não existir) | ⬜ |
+| 12 | Resumo (TL;DR + pontos-chave) por IA | ⬜ |
+| 13 | Importar `.md`/`.txt` e vault do Obsidian (zip) | ⬜ |
+| 13b | Tags hierárquicas (`estudo/sql`), aliases de nota, transclusão `![[nota]]`, links para blocos | ⬜ |
+| 13c | Resolver links por índice no banco (hoje é em memória, ok até alguns milhares de notas) | ⬜ |
+
+## Fase 3 — Reter o que você estuda
+
+| # | Item | Estado |
+|---|---|---|
+| 14 | Flashcards e revisão espaçada (SM-2) | ⬜ |
+| 15 | Fila "revisar hoje" (cards vencidos + notas sem revisão) | ⬜ |
+| 16 | Ligar Pomodoro a tópicos e comparar horas reais com estimadas | ⬜ |
+| 17 | Estatísticas de estudo (streak, tempo por plano e por tag) | ⬜ |
+| 18 | Gerar tópicos do plano por IA + botão "Gerar aula" por tópico (n8n) | ⬜ |
+
+## Fase 4 — Assistente
+
+| # | Item | Estado |
+|---|---|---|
+| 19 | Chat RAG sobre as suas notas, com fontes citadas (depende do 9) | ⬜ |
+| 20 | Perguntar a uma nota / resumir uma série inteira | ⬜ |
+| 21 | Sugerir tags, categoria e links ao entrar na inbox | ⬜ |
+
+## Fase 5 — Robustez e operação
+
+| # | Item | Estado |
+|---|---|---|
+| 22 | Testes e2e com Postgres real (supertest + service container no CI): busca, IDOR, links | ⬜ |
+| 23 | Export completo (zip de `.md` com frontmatter) e backup agendado | ⬜ |
+| 24 | Anexos e imagens (S3/R2 ou disco) | ⬜ |
+| 25 | Auth: refresh token, logout, JWT curto | ⬜ |
+| 26 | Dockerfile, deploy, logs estruturados, request-id, `/health` completo | ⬜ |
+| 27 | Histórico de entregas do n8n com reenvio | ⬜ |
+
+## Deferido (só se a plataforma abrir para outras pessoas)
+
+Comentários, likes, follow, explorar, roadmap com votos, script executor, QA sandbox, player de música, Hub Request. Spotify segue bloqueado (Development Mode exige Premium).
+
+## O front (visual)
+
+O repositório é só backend. Para o visual estilo Obsidian, o front deve consumir:
+
+- `GET /graph` → grafo global (cores por categoria/tag, tamanho por `linkCount`, fantasmas para links quebrados).
+- `GET /graph?center=ID&depth=2` → grafo local da nota aberta.
+- `GET /articles/:id/backlinks` → painel de backlinks, com o trecho em que a nota foi citada.
+- Renderizadores sugeridos: `react-force-graph`, `d3-force` ou `cytoscape.js`; editor com `CodeMirror 6` (autocomplete de `[[`).

@@ -39,7 +39,7 @@ export class N8nService {
       status: created ? 'created' : 'updated',
       id: article.id,
       slug: article.slug,
-      isPublished: article.isPublished,
+      noteStatus: article.status,
     };
   }
 }

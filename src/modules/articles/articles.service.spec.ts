@@ -6,44 +6,33 @@ import {
 import { Repository } from 'typeorm';
 import { Category } from '../categories/category.entity';
 import { CategoriesService } from '../categories/categories.service';
+import { LinksService } from '../links/links.service';
 import { Tag } from '../tags/tag.entity';
 import { TagsService } from '../tags/tags.service';
 import { Article } from './article.entity';
-import { applyPublishState, ArticlesService } from './articles.service';
-
-describe('applyPublishState', () => {
-  const now = new Date('2026-01-01T00:00:00Z');
-
-  it('preenche publishedAt ao publicar um rascunho', () => {
-    const article = { isPublished: false, publishedAt: null };
-    applyPublishState(article, true, now);
-    expect(article).toEqual({ isPublished: true, publishedAt: now });
-  });
-
-  it('mantém a data original ao "republicar"', () => {
-    const original = new Date('2025-05-05T00:00:00Z');
-    const article = { isPublished: true, publishedAt: original };
-    applyPublishState(article, true, now);
-    expect(article.publishedAt).toBe(original);
-  });
-
-  it('limpa publishedAt ao despublicar', () => {
-    const article = { isPublished: true, publishedAt: now };
-    applyPublishState(article, false, now);
-    expect(article).toEqual({ isPublished: false, publishedAt: null });
-  });
-});
+import { ArticleVersionsService } from './article-versions.service';
+import { ArticlesService } from './articles.service';
 
 describe('ArticlesService', () => {
   let service: ArticlesService;
   let repo: jest.Mocked<
     Pick<
       Repository<Article>,
-      'create' | 'save' | 'findOne' | 'existsBy' | 'delete'
+      | 'create'
+      | 'save'
+      | 'findOne'
+      | 'existsBy'
+      | 'delete'
+      | 'softDelete'
+      | 'restore'
+      | 'update'
+      | 'findAndCount'
     >
   >;
   let categories: { findOne: jest.Mock };
   let tags: { findByIds: jest.Mock };
+  let links: { sync: jest.Mock; relinkUnresolved: jest.Mock };
+  let versions: { snapshot: jest.Mock; findOne: jest.Mock };
 
   beforeEach(() => {
     repo = {
@@ -54,13 +43,27 @@ describe('ArticlesService', () => {
       findOne: jest.fn(),
       existsBy: jest.fn().mockResolvedValue(false),
       delete: jest.fn(),
+      softDelete: jest.fn(),
+      restore: jest.fn(),
+      update: jest.fn(),
+      findAndCount: jest.fn(),
     } as never;
     categories = { findOne: jest.fn().mockResolvedValue({ id: 1 }) };
     tags = { findByIds: jest.fn().mockResolvedValue([]) };
+    links = {
+      sync: jest.fn().mockResolvedValue(undefined),
+      relinkUnresolved: jest.fn().mockResolvedValue(undefined),
+    };
+    versions = {
+      snapshot: jest.fn().mockResolvedValue(undefined),
+      findOne: jest.fn(),
+    };
     service = new ArticlesService(
       repo as unknown as Repository<Article>,
       categories as unknown as CategoriesService,
       tags as unknown as TagsService,
+      links as unknown as LinksService,
+      versions as unknown as ArticleVersionsService,
     );
   });
 
@@ -71,7 +74,7 @@ describe('ArticlesService', () => {
       );
     });
 
-    it('gera slug a partir do título e cria como rascunho por padrão', async () => {
+    it('gera slug a partir do título e cria como nota ativa por padrão', async () => {
       await service.create(7, {
         title: 'Introdução ao SQL',
         content: '# SQL',
@@ -81,9 +84,18 @@ describe('ArticlesService', () => {
         expect.objectContaining({
           slug: 'introducao-ao-sql',
           userId: 7,
-          isPublished: false,
-          publishedAt: null,
+          status: 'active',
+          isPinned: false,
+          isFavorite: false,
         }),
+      );
+    });
+
+    it('aceita nota sem categoria', async () => {
+      await service.create(7, { title: 'Solta', content: 'x' });
+      expect(categories.findOne).not.toHaveBeenCalled();
+      expect(repo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ categoryId: null }),
       );
     });
 
@@ -98,16 +110,9 @@ describe('ArticlesService', () => {
       );
     });
 
-    it('preenche publishedAt ao criar já publicado', async () => {
-      await service.create(1, {
-        title: 'SQL',
-        content: 'x',
-        categoryId: 1,
-        isPublished: true,
-      });
-      const saved = repo.save.mock.calls[0][0] as Article;
-      expect(saved.isPublished).toBe(true);
-      expect(saved.publishedAt).toBeInstanceOf(Date);
+    it('sincroniza os wikilinks depois de salvar', async () => {
+      await service.create(7, { title: 'A', content: 'vê [[B]]' });
+      expect(links.sync).toHaveBeenCalledWith(7, 1, 'vê [[B]]');
     });
 
     it('falha se a categoria não existir', async () => {
@@ -125,18 +130,126 @@ describe('ArticlesService', () => {
     });
   });
 
+  describe('capture', () => {
+    beforeEach(() => {
+      repo.findOne.mockResolvedValue({ id: 1 } as Article);
+    });
+
+    it('cria na inbox, sem categoria, com título da primeira linha', async () => {
+      await service.capture(7, {
+        content: '# Ideia: grafo de notas\nmais texto',
+      });
+      expect(repo.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Ideia: grafo de notas',
+          slug: 'ideia-grafo-de-notas',
+          status: 'inbox',
+          categoryId: null,
+          userId: 7,
+        }),
+      );
+    });
+
+    it('respeita o título informado', async () => {
+      await service.capture(7, { content: 'texto', title: 'Meu título' });
+      expect(repo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'Meu título' }),
+      );
+    });
+
+    it('valida a categoria quando informada', async () => {
+      await service.capture(7, { content: 'x y', categoryId: 3 });
+      expect(categories.findOne).toHaveBeenCalledWith(7, 3);
+    });
+  });
+
   describe('update', () => {
-    it('não altera o slug quando só o título muda', async () => {
-      repo.findOne.mockResolvedValue({
+    const existing = () =>
+      ({
         id: 1,
         title: 'Antigo',
+        content: 'antigo',
         slug: 'antigo',
-        isPublished: false,
-        publishedAt: null,
-      } as Article);
+        categoryId: 1,
+        status: 'active',
+      }) as Article;
+
+    it('não altera o slug quando só o título muda', async () => {
+      repo.findOne.mockResolvedValue(existing());
       await service.update(7, 1, { title: 'Novo título' });
       expect(repo.save).toHaveBeenCalledWith(
         expect.objectContaining({ title: 'Novo título', slug: 'antigo' }),
+      );
+    });
+
+    it('guarda o estado anterior e refaz os links quando o conteúdo muda', async () => {
+      repo.findOne.mockResolvedValue(existing());
+      await service.update(7, 1, { content: 'novo [[X]]' });
+      expect(versions.snapshot).toHaveBeenCalledWith(7, 1, {
+        title: 'Antigo',
+        content: 'antigo',
+      });
+      expect(links.sync).toHaveBeenCalledWith(7, 1, 'novo [[X]]');
+    });
+
+    it('só religa pendentes quando muda apenas o título', async () => {
+      repo.findOne.mockResolvedValue(existing());
+      await service.update(7, 1, { title: 'Outro' });
+      expect(links.sync).not.toHaveBeenCalled();
+      expect(links.relinkUnresolved).toHaveBeenCalledWith(7);
+    });
+
+    it('não cria versão nem mexe nos links ao fixar uma nota', async () => {
+      repo.findOne.mockResolvedValue(existing());
+      await service.update(7, 1, { isPinned: true, isFavorite: true });
+      expect(repo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ isPinned: true, isFavorite: true }),
+      );
+      expect(versions.snapshot).not.toHaveBeenCalled();
+      expect(links.sync).not.toHaveBeenCalled();
+    });
+
+    it('remove a categoria com null', async () => {
+      repo.findOne.mockResolvedValue(existing());
+      await service.update(7, 1, { categoryId: null });
+      expect(categories.findOne).not.toHaveBeenCalled();
+      expect(repo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ categoryId: null, category: null }),
+      );
+    });
+
+    it('arquiva pelo status', async () => {
+      repo.findOne.mockResolvedValue(existing());
+      await service.update(7, 1, { status: 'archived' });
+      expect(repo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ status: 'archived' }),
+      );
+    });
+  });
+
+  describe('restoreVersion', () => {
+    it('salva o estado atual (forçado) e aplica a versão escolhida', async () => {
+      const current = {
+        id: 1,
+        title: 'Atual',
+        content: 'atual',
+        slug: 'atual',
+        categoryId: null,
+      } as Article;
+      repo.findOne.mockResolvedValue(current);
+      versions.findOne.mockResolvedValue({ title: 'Velho', content: 'velho' });
+
+      await service.restoreVersion(7, 1, 5);
+
+      expect(versions.snapshot).toHaveBeenNthCalledWith(
+        1,
+        7,
+        1,
+        { title: 'Atual', content: 'atual' },
+        { force: true },
+      );
+      expect(repo.save).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'Velho', content: 'velho' }),
       );
     });
   });
@@ -154,7 +267,7 @@ describe('ArticlesService', () => {
       seriesPosition: 2,
     };
 
-    it('cria como rascunho quando o externalId é novo', async () => {
+    it('cria na inbox quando o externalId é novo', async () => {
       repo.findOne
         .mockResolvedValueOnce(null)
         .mockResolvedValueOnce({ id: 1 } as Article);
@@ -168,19 +281,22 @@ describe('ArticlesService', () => {
           externalId: 'aula-1',
           slug: 'joins-no-sql',
           categoryId: 5,
-          isPublished: false,
+          status: 'inbox',
           series: 'SQL do zero',
           seriesPosition: 2,
         }),
       );
+      expect(links.sync).toHaveBeenCalled();
     });
 
-    it('atualiza o rascunho existente sem mudar o slug', async () => {
+    it('atualiza a aula da inbox sem mudar o slug e guarda a versão anterior', async () => {
       repo.findOne
         .mockResolvedValueOnce({
           id: 1,
           slug: 'slug-antigo',
-          isPublished: false,
+          title: 'Velho',
+          content: 'conteúdo velho',
+          status: 'inbox',
         } as Article)
         .mockResolvedValueOnce({ id: 1 } as Article);
 
@@ -193,19 +309,96 @@ describe('ArticlesService', () => {
       expect(repo.save).toHaveBeenCalledWith(
         expect.objectContaining({ title: 'Título novo', slug: 'slug-antigo' }),
       );
+      expect(versions.snapshot).toHaveBeenCalledWith(1, 1, {
+        title: 'Velho',
+        content: 'conteúdo velho',
+      });
     });
 
-    it('não sobrescreve aula já publicada', async () => {
+    it('não sobrescreve aula já revisada', async () => {
       repo.findOne.mockResolvedValueOnce({
         id: 1,
         slug: 'joins',
-        isPublished: true,
+        status: 'active',
       } as Article);
 
       await expect(service.upsertExternal(input)).rejects.toBeInstanceOf(
         ConflictException,
       );
       expect(repo.save).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('lixeira', () => {
+    it('remove manda para a lixeira, só com o filtro de dono', async () => {
+      repo.existsBy.mockResolvedValue(true);
+      await service.remove(7, 3);
+      expect(repo.softDelete).toHaveBeenCalledWith({ id: 3, userId: 7 });
+      expect(repo.delete).not.toHaveBeenCalled();
+    });
+
+    it('restore devolve a nota sem mexer no slug se está livre', async () => {
+      repo.findOne
+        .mockResolvedValueOnce({
+          id: 3,
+          slug: 'sql',
+          externalId: null,
+          source: 'manual',
+          deletedAt: new Date(),
+        } as Article)
+        .mockResolvedValueOnce({ id: 3 } as Article);
+      await service.restore(7, 3);
+      expect(repo.restore).toHaveBeenCalledWith({ id: 3, userId: 7 });
+      expect(repo.update).not.toHaveBeenCalled();
+      expect(links.relinkUnresolved).toHaveBeenCalledWith(7);
+    });
+
+    it('restore troca o slug se outra nota ficou com ele', async () => {
+      repo.findOne
+        .mockResolvedValueOnce({
+          id: 3,
+          slug: 'sql',
+          externalId: null,
+          source: 'manual',
+          deletedAt: new Date(),
+        } as Article)
+        .mockResolvedValueOnce({ id: 3 } as Article);
+      repo.existsBy
+        .mockResolvedValueOnce(true) // slug "sql" ocupado
+        .mockResolvedValueOnce(false); // "sql-2" livre
+      await service.restore(7, 3);
+      expect(repo.update).toHaveBeenCalledWith(
+        { id: 3, userId: 7 },
+        { slug: 'sql-2' },
+      );
+    });
+
+    it('restore e exclusão definitiva dão 404 para nota que não está na lixeira', async () => {
+      repo.findOne.mockResolvedValue(null);
+      await expect(service.restore(7, 3)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+      await expect(service.removePermanently(7, 3)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+      expect(repo.delete).not.toHaveBeenCalled();
+    });
+
+    it('exclusão definitiva usa o filtro de dono', async () => {
+      repo.findOne.mockResolvedValue({
+        id: 3,
+        deletedAt: new Date(),
+      } as Article);
+      await service.removePermanently(7, 3);
+      expect(repo.delete).toHaveBeenCalledWith({ id: 3, userId: 7 });
+    });
+
+    it('esvaziar a lixeira só atinge notas do usuário', async () => {
+      repo.delete.mockResolvedValue({ affected: 4, raw: [] });
+      await expect(service.emptyTrash(7)).resolves.toBe(4);
+      expect(repo.delete).toHaveBeenCalledWith(
+        expect.objectContaining({ userId: 7 }),
+      );
     });
   });
 
@@ -233,19 +426,13 @@ describe('ArticlesService', () => {
       );
     });
 
-    it('remove não apaga aula de outro usuário', async () => {
+    it('remove não apaga nota de outro usuário', async () => {
       repo.existsBy.mockResolvedValue(false);
       await expect(service.remove(7, 3)).rejects.toBeInstanceOf(
         NotFoundException,
       );
       expect(repo.existsBy).toHaveBeenCalledWith({ id: 3, userId: 7 });
-      expect(repo.delete).not.toHaveBeenCalled();
-    });
-
-    it('remove apaga só com o filtro de dono', async () => {
-      repo.existsBy.mockResolvedValue(true);
-      await service.remove(7, 3);
-      expect(repo.delete).toHaveBeenCalledWith({ id: 3, userId: 7 });
+      expect(repo.softDelete).not.toHaveBeenCalled();
     });
 
     it('create valida categoria, tags e slug dentro do usuário', async () => {
@@ -264,8 +451,9 @@ describe('ArticlesService', () => {
     it('update valida a nova categoria dentro do usuário', async () => {
       repo.findOne.mockResolvedValue({
         id: 1,
+        title: 'T',
+        content: 'c',
         categoryId: 1,
-        isPublished: false,
       } as Article);
       await service.update(7, 1, { categoryId: 9 });
       expect(categories.findOne).toHaveBeenCalledWith(7, 9);

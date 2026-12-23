@@ -27,10 +27,10 @@ export class N8nController {
 
   @Post('lessons')
   @ApiResponse({ status: 201, description: 'Aula criada como rascunho' })
-  @ApiResponse({ status: 200, description: 'Rascunho existente atualizado' })
+  @ApiResponse({ status: 200, description: 'Aula da inbox atualizada' })
   @ApiResponse({
     status: 409,
-    description: 'Aula já publicada; não sobrescrita',
+    description: 'Aula já revisada (fora da inbox); não sobrescrita',
   })
   async receiveLesson(
     @Body() dto: N8nLessonDto,

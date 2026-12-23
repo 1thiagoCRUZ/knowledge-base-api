@@ -3,6 +3,7 @@ import {
   ArrayUnique,
   IsArray,
   IsBoolean,
+  IsIn,
   IsInt,
   IsNotEmpty,
   IsOptional,
@@ -10,6 +11,7 @@ import {
   Matches,
   Min,
 } from 'class-validator';
+import { ARTICLE_STATUSES, type ArticleStatus } from '../article.entity';
 
 export class CreateArticleDto {
   @IsString()
@@ -26,18 +28,35 @@ export class CreateArticleDto {
   })
   slug?: string;
 
-  @ApiPropertyOptional({ description: 'Conteúdo em Markdown' })
+  @ApiPropertyOptional({
+    description: 'Conteúdo em Markdown. Use [[Título]] para ligar a outra nota',
+  })
   @IsString()
   @IsNotEmpty()
   content: string;
 
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'Opcional. No PATCH, `null` remove a categoria',
+  })
+  @IsOptional()
   @IsInt()
-  categoryId: number;
+  categoryId?: number | null;
+
+  @ApiPropertyOptional({ enum: ARTICLE_STATUSES, default: 'active' })
+  @IsOptional()
+  @IsIn(ARTICLE_STATUSES)
+  status?: ArticleStatus;
 
   @ApiPropertyOptional({ default: false })
   @IsOptional()
   @IsBoolean()
-  isPublished?: boolean;
+  isPinned?: boolean;
+
+  @ApiPropertyOptional({ default: false })
+  @IsOptional()
+  @IsBoolean()
+  isFavorite?: boolean;
 
   @ApiPropertyOptional({
     description: 'Nome da série/curso a que a aula pertence',

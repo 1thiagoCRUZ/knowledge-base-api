@@ -5,10 +5,12 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { In, IsNull, Not, Repository } from 'typeorm';
 import { Paginated, paginate } from '../../common/dto/pagination.dto';
+import { PaginationQueryDto } from '../../common/dto/pagination.dto';
 import { slugify } from '../../common/utils/slugify';
 import { CategoriesService } from '../categories/categories.service';
+import { LinksService } from '../links/links.service';
 import { TagsService } from '../tags/tags.service';
 import { Category } from '../categories/category.entity';
 import { Tag } from '../tags/tag.entity';
@@ -17,9 +19,12 @@ import {
   ARTICLE_SEARCH_VECTOR,
   ArticleSource,
 } from './article.entity';
+import { ArticleVersionsService } from './article-versions.service';
+import { CaptureArticleDto } from './dto/capture-article.dto';
 import { CreateArticleDto } from './dto/create-article.dto';
 import { UpdateArticleDto } from './dto/update-article.dto';
 import { ListArticlesQueryDto } from './dto/list-articles-query.dto';
+import { deriveTitle } from './note-title';
 
 const SEARCH_QUERY = `websearch_to_tsquery('portuguese', :search)`;
 
@@ -37,57 +42,72 @@ export interface ExternalArticleInput {
   metadata?: Record<string, unknown> | null;
 }
 
-/** Mantém `publishedAt` coerente com `isPublished`. */
-export function applyPublishState(
-  article: Pick<Article, 'isPublished' | 'publishedAt'>,
-  isPublished: boolean,
-  now: Date = new Date(),
-): void {
-  if (isPublished && !article.isPublished) {
-    article.publishedAt = now;
-  } else if (!isPublished) {
-    article.publishedAt = null;
-  }
-  article.isPublished = isPublished;
-}
-
 @Injectable()
-/** Todas as operações são restritas às aulas do próprio usuário (404 para as de outros). */
+/** Todas as operações são restritas às notas do próprio usuário (404 para as de outros). */
 export class ArticlesService {
   constructor(
     @InjectRepository(Article)
     private readonly articlesRepository: Repository<Article>,
     private readonly categoriesService: CategoriesService,
     private readonly tagsService: TagsService,
+    private readonly linksService: LinksService,
+    private readonly versionsService: ArticleVersionsService,
   ) {}
 
   async create(userId: number, dto: CreateArticleDto): Promise<Article> {
-    await this.categoriesService.findOne(userId, dto.categoryId);
+    if (dto.categoryId != null) {
+      await this.categoriesService.findOne(userId, dto.categoryId);
+    }
     const tags = await this.tagsService.findByIds(userId, dto.tagIds ?? []);
 
     const article = this.articlesRepository.create({
       title: dto.title,
       content: dto.content,
-      categoryId: dto.categoryId,
+      categoryId: dto.categoryId ?? null,
       userId,
       tags,
       slug: dto.slug ?? (await this.generateUniqueSlug(userId, dto.title)),
       series: dto.series ?? null,
       seriesPosition: dto.seriesPosition ?? null,
       source: 'manual',
-      isPublished: false,
-      publishedAt: null,
+      status: dto.status ?? 'active',
+      isPinned: dto.isPinned ?? false,
+      isFavorite: dto.isFavorite ?? false,
     });
-    applyPublishState(article, dto.isPublished ?? false);
 
     const saved = await this.articlesRepository.save(article);
+    await this.linksService.sync(userId, saved.id, saved.content);
+    return this.findOne(userId, saved.id);
+  }
+
+  /** Captura rápida: só o texto é obrigatório e a nota cai na inbox. */
+  async capture(userId: number, dto: CaptureArticleDto): Promise<Article> {
+    if (dto.categoryId !== undefined) {
+      await this.categoriesService.findOne(userId, dto.categoryId);
+    }
+    const tags = await this.tagsService.findByIds(userId, dto.tagIds ?? []);
+    const title = dto.title ?? deriveTitle(dto.content);
+
+    const saved = await this.articlesRepository.save(
+      this.articlesRepository.create({
+        title,
+        content: dto.content,
+        categoryId: dto.categoryId ?? null,
+        userId,
+        tags,
+        slug: await this.generateUniqueSlug(userId, title),
+        source: 'manual',
+        status: 'inbox',
+      }),
+    );
+    await this.linksService.sync(userId, saved.id, saved.content);
     return this.findOne(userId, saved.id);
   }
 
   /**
    * Cria ou atualiza uma aula vinda de integração, identificada por
-   * (source, externalId). Sempre fica como rascunho para revisão.
-   * Uma aula que você já publicou não é sobrescrita.
+   * (source, externalId). Sempre cai na inbox para revisão.
+   * Uma aula que você já revisou (saiu da inbox) não é sobrescrita.
    */
   async upsertExternal(
     input: ExternalArticleInput,
@@ -101,9 +121,9 @@ export class ArticlesService {
       relations: { category: true, tags: true },
     });
 
-    if (existing?.isPublished) {
+    if (existing && existing.status !== 'inbox') {
       throw new ConflictException(
-        `A aula "${existing.slug}" já foi publicada e não será sobrescrita.`,
+        `A aula "${existing.slug}" já foi revisada e não será sobrescrita.`,
       );
     }
 
@@ -114,9 +134,12 @@ export class ArticlesService {
         externalId: input.externalId,
         userId: input.userId,
         slug: await this.generateUniqueSlug(input.userId, input.title),
-        isPublished: false,
-        publishedAt: null,
+        status: 'inbox',
       });
+    const before = existing && {
+      title: existing.title,
+      content: existing.content,
+    };
 
     article.title = input.title;
     article.content = input.content;
@@ -128,6 +151,10 @@ export class ArticlesService {
     article.metadata = input.metadata ?? null;
 
     const saved = await this.articlesRepository.save(article);
+    if (before && before.content !== saved.content) {
+      await this.versionsService.snapshot(input.userId, saved.id, before);
+    }
+    await this.linksService.sync(input.userId, saved.id, saved.content);
     return {
       article: await this.findOne(input.userId, saved.id),
       created: !existing,
@@ -165,8 +192,16 @@ export class ArticlesService {
       qb.orderBy('article.seriesPosition', 'ASC', 'NULLS LAST');
     }
     if (query.status) {
-      qb.andWhere('article.isPublished = :isPublished', {
-        isPublished: query.status === 'published',
+      qb.andWhere('article.status = :status', { status: query.status });
+    } else {
+      qb.andWhere(`article.status <> 'archived'`);
+    }
+    if (query.pinned !== undefined) {
+      qb.andWhere('article.isPinned = :pinned', { pinned: query.pinned });
+    }
+    if (query.favorite !== undefined) {
+      qb.andWhere('article.isFavorite = :favorite', {
+        favorite: query.favorite,
       });
     }
     if (query.search) {
@@ -177,6 +212,9 @@ export class ArticlesService {
         `ts_rank(${ARTICLE_SEARCH_VECTOR}, ${SEARCH_QUERY})`,
         'DESC',
       );
+    } else if (!query.series) {
+      // Sem busca nem série, as fixadas ficam no topo.
+      qb.addOrderBy('article.isPinned', 'DESC');
     }
     qb.addOrderBy('article.updatedAt', 'DESC').addOrderBy('article.id', 'DESC');
 
@@ -243,12 +281,18 @@ export class ArticlesService {
     dto: UpdateArticleDto,
   ): Promise<Article> {
     const article = await this.findOne(userId, id);
+    const before = { title: article.title, content: article.content };
 
     if (dto.categoryId !== undefined && dto.categoryId !== article.categoryId) {
-      await this.categoriesService.findOne(userId, dto.categoryId);
-      article.categoryId = dto.categoryId;
-      // Sem isso o TypeORM usaria a relação carregada e ignoraria o novo categoryId.
-      article.category = { id: dto.categoryId } as Article['category'];
+      if (dto.categoryId === null) {
+        article.categoryId = null;
+        article.category = null;
+      } else {
+        await this.categoriesService.findOne(userId, dto.categoryId);
+        article.categoryId = dto.categoryId;
+        // Sem isso o TypeORM usaria a relação carregada e ignoraria o novo categoryId.
+        article.category = { id: dto.categoryId } as Category;
+      }
     }
     if (dto.tagIds !== undefined) {
       article.tags = await this.tagsService.findByIds(userId, dto.tagIds);
@@ -269,17 +313,140 @@ export class ArticlesService {
     if (dto.seriesPosition !== undefined) {
       article.seriesPosition = dto.seriesPosition;
     }
-    if (dto.isPublished !== undefined) {
-      applyPublishState(article, dto.isPublished);
+    if (dto.status !== undefined) {
+      article.status = dto.status;
+    }
+    if (dto.isPinned !== undefined) {
+      article.isPinned = dto.isPinned;
+    }
+    if (dto.isFavorite !== undefined) {
+      article.isFavorite = dto.isFavorite;
     }
 
     await this.articlesRepository.save(article);
+
+    const titleChanged = article.title !== before.title;
+    const contentChanged = article.content !== before.content;
+    if (titleChanged || contentChanged) {
+      await this.versionsService.snapshot(userId, id, before);
+    }
+    if (contentChanged) {
+      await this.linksService.sync(userId, id, article.content);
+    } else if (titleChanged || dto.slug !== undefined) {
+      // Outras notas podem estar esperando por este título ou slug.
+      await this.linksService.relinkUnresolved(userId);
+    }
     return this.findOne(userId, id);
   }
 
+  /** Volta o título e o conteúdo de uma versão antiga; o estado atual vira uma nova versão. */
+  async restoreVersion(
+    userId: number,
+    id: number,
+    versionId: number,
+  ): Promise<Article> {
+    const [article, version] = await Promise.all([
+      this.findOne(userId, id),
+      this.versionsService.findOne(userId, id, versionId),
+    ]);
+    await this.versionsService.snapshot(
+      userId,
+      id,
+      { title: article.title, content: article.content },
+      { force: true },
+    );
+    return this.update(userId, id, {
+      title: version.title,
+      content: version.content,
+    });
+  }
+
+  /** Manda a nota para a lixeira; dá para restaurá-la por 30 dias. */
   async remove(userId: number, id: number): Promise<void> {
     await this.assertOwned(userId, id);
+    await this.articlesRepository.softDelete({ id, userId });
+  }
+
+  async findTrash(
+    userId: number,
+    query: PaginationQueryDto,
+  ): Promise<Paginated<Article>> {
+    const [data, total] = await this.articlesRepository.findAndCount({
+      where: { userId, deletedAt: Not(IsNull()) },
+      withDeleted: true,
+      order: { deletedAt: 'DESC', id: 'DESC' },
+      select: {
+        id: true,
+        title: true,
+        slug: true,
+        status: true,
+        categoryId: true,
+        deletedAt: true,
+        updatedAt: true,
+      },
+      skip: (query.page - 1) * query.limit,
+      take: query.limit,
+    });
+    return paginate(data, total, query);
+  }
+
+  async restore(userId: number, id: number): Promise<Article> {
+    const trashed = await this.findTrashed(userId, id);
+
+    // Enquanto estava na lixeira, outra nota pode ter ficado com o mesmo slug.
+    const slugTaken = await this.articlesRepository.existsBy({
+      userId,
+      slug: trashed.slug,
+    });
+    const externalTaken =
+      trashed.externalId !== null &&
+      (await this.articlesRepository.existsBy({
+        userId,
+        source: trashed.source,
+        externalId: trashed.externalId,
+      }));
+
+    await this.articlesRepository.restore({ id, userId });
+    if (slugTaken || externalTaken) {
+      await this.articlesRepository.update(
+        { id, userId },
+        {
+          ...(slugTaken && {
+            slug: await this.uniqueSlug(userId, trashed.slug, true),
+          }),
+          // A nota nova do n8n continua dona do ID externo.
+          ...(externalTaken && { externalId: null }),
+        },
+      );
+    }
+    await this.linksService.relinkUnresolved(userId);
+    return this.findOne(userId, id);
+  }
+
+  /** Exclui de vez uma nota que já está na lixeira. */
+  async removePermanently(userId: number, id: number): Promise<void> {
+    await this.findTrashed(userId, id);
     await this.articlesRepository.delete({ id, userId });
+  }
+
+  /** Esvazia a lixeira e devolve quantas notas foram apagadas. */
+  async emptyTrash(userId: number): Promise<number> {
+    const result = await this.articlesRepository.delete({
+      userId,
+      deletedAt: Not(IsNull()),
+    });
+    return result.affected ?? 0;
+  }
+
+  private async findTrashed(userId: number, id: number): Promise<Article> {
+    const article = await this.articlesRepository.findOne({
+      where: { id, userId, deletedAt: Not(IsNull()) },
+      withDeleted: true,
+    });
+    if (!article) {
+      throw new NotFoundException(`Artigo ${id} não encontrado na lixeira.`);
+    }
+    return article;
   }
 
   private async generateUniqueSlug(
@@ -292,9 +459,17 @@ export class ArticlesService {
         'Não foi possível gerar um slug a partir do título. Informe o campo "slug".',
       );
     }
+    return this.uniqueSlug(userId, base);
+  }
 
-    let candidate = base;
-    for (let suffix = 2; ; suffix++) {
+  /** Primeiro slug livre a partir de `base`; com `skipBase`, já começa pelo sufixo -2. */
+  private async uniqueSlug(
+    userId: number,
+    base: string,
+    skipBase = false,
+  ): Promise<string> {
+    for (let suffix = skipBase ? 2 : 1; ; suffix++) {
+      const candidate = suffix === 1 ? base : `${base}-${suffix}`;
       const exists = await this.articlesRepository.existsBy({
         userId,
         slug: candidate,
@@ -302,7 +477,6 @@ export class ArticlesService {
       if (!exists) {
         return candidate;
       }
-      candidate = `${base}-${suffix}`;
     }
   }
 }

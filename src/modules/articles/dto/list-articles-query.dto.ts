@@ -1,11 +1,21 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsIn, IsInt, IsOptional, IsString, MinLength } from 'class-validator';
+import {
+  IsBoolean,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  MinLength,
+} from 'class-validator';
 import { PaginationQueryDto } from '../../../common/dto/pagination.dto';
-import { ARTICLE_SOURCES, type ArticleSource } from '../article.entity';
-
-export const ARTICLE_STATUSES = ['published', 'draft'] as const;
-export type ArticleStatus = (typeof ARTICLE_STATUSES)[number];
+import { ToBoolean } from '../../../common/transformers/to-boolean';
+import {
+  ARTICLE_SOURCES,
+  ARTICLE_STATUSES,
+  type ArticleSource,
+  type ArticleStatus,
+} from '../article.entity';
 
 export class ListArticlesQueryDto extends PaginationQueryDto {
   @ApiPropertyOptional({
@@ -40,8 +50,23 @@ export class ListArticlesQueryDto extends PaginationQueryDto {
   @IsString()
   series?: string;
 
-  @ApiPropertyOptional({ enum: ARTICLE_STATUSES })
+  @ApiPropertyOptional({
+    enum: ARTICLE_STATUSES,
+    description: 'Sem este filtro, as arquivadas ficam de fora',
+  })
   @IsOptional()
   @IsIn(ARTICLE_STATUSES)
   status?: ArticleStatus;
+
+  @ApiPropertyOptional({ description: 'Só as fixadas (ou só as não fixadas)' })
+  @IsOptional()
+  @ToBoolean()
+  @IsBoolean()
+  pinned?: boolean;
+
+  @ApiPropertyOptional({ description: 'Só as favoritas (ou só as demais)' })
+  @IsOptional()
+  @ToBoolean()
+  @IsBoolean()
+  favorite?: boolean;
 }

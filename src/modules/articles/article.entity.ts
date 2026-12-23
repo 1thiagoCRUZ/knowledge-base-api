@@ -2,6 +2,7 @@ import { Exclude } from 'class-transformer';
 import {
   Column,
   CreateDateColumn,
+  DeleteDateColumn,
   Entity,
   Index,
   JoinColumn,
@@ -9,7 +10,6 @@ import {
   ManyToMany,
   ManyToOne,
   PrimaryGeneratedColumn,
-  Unique,
   UpdateDateColumn,
 } from 'typeorm';
 import { User } from '../users/user.entity';
@@ -26,9 +26,27 @@ export const ARTICLE_SEARCH_VECTOR = `to_tsvector('portuguese', article.title ||
 export const ARTICLE_SOURCES = ['manual', 'n8n'] as const;
 export type ArticleSource = (typeof ARTICLE_SOURCES)[number];
 
+/** inbox: ainda não revisada · active: nota em uso · archived: guardada fora do caminho. */
+export const ARTICLE_STATUSES = ['inbox', 'active', 'archived'] as const;
+export type ArticleStatus = (typeof ARTICLE_STATUSES)[number];
+
+/**
+ * Slug e (source, externalId) são únicos por usuário entre as notas fora da
+ * lixeira: uma nota excluída não segura o slug.
+ */
 @Entity()
-@Unique(['userId', 'slug'])
-@Unique(['userId', 'source', 'externalId'])
+@Index('UQ_article_userId_slug', ['userId', 'slug'], {
+  unique: true,
+  where: '"deletedAt" IS NULL',
+})
+@Index(
+  'UQ_article_userId_source_externalId',
+  ['userId', 'source', 'externalId'],
+  {
+    unique: true,
+    where: '"deletedAt" IS NULL',
+  },
+)
 @Index('IDX_article_search', { synchronize: false })
 export class Article {
   @PrimaryGeneratedColumn()
@@ -44,12 +62,15 @@ export class Article {
   user: User;
 
   @Index('IDX_article_categoryId')
-  @Column()
-  categoryId: number;
+  @Column({ type: 'integer', nullable: true })
+  categoryId: number | null;
 
-  @ManyToOne(() => Category, (category) => category.articles)
+  @ManyToOne(() => Category, (category) => category.articles, {
+    onDelete: 'SET NULL',
+    nullable: true,
+  })
   @JoinColumn({ name: 'categoryId' })
-  category: Category;
+  category: Category | null;
 
   @Column()
   title: string;
@@ -61,12 +82,14 @@ export class Article {
   @Column({ type: 'text' })
   content: string;
 
-  @Column({ default: false })
-  isPublished: boolean;
+  @Column({ type: 'varchar', length: 20, default: 'inbox' })
+  status: ArticleStatus;
 
-  /** Preenchido quando o artigo é publicado; nulo enquanto for rascunho. */
-  @Column({ type: 'timestamptz', nullable: true })
-  publishedAt: Date | null;
+  @Column({ default: false })
+  isPinned: boolean;
+
+  @Column({ default: false })
+  isFavorite: boolean;
 
   /** De onde o artigo veio: escrito à mão ou gerado por uma integração. */
   @Column({ type: 'varchar', length: 20, default: 'manual' })
@@ -110,4 +133,8 @@ export class Article {
 
   @UpdateDateColumn({ type: 'timestamptz' })
   updatedAt: Date;
+
+  /** Preenchido quando a nota vai para a lixeira. */
+  @DeleteDateColumn({ type: 'timestamptz' })
+  deletedAt: Date | null;
 }

@@ -1,4 +1,5 @@
 import { ClassSerializerInterceptor, Module } from '@nestjs/common';
+import { ScheduleModule } from '@nestjs/schedule';
 import { ConfigModule } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ThrottlerModule } from '@nestjs/throttler';
@@ -23,6 +24,7 @@ import { HealthController } from './modules/health/health.controller';
     TypeOrmModule.forRoot(dataSourceOptions),
     // Limites aplicados só onde há @UseGuards(ThrottlerGuard) (ex.: login).
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 60 }]),
+    ScheduleModule.forRoot(),
     AuthModule,
     UsersModule,
     ArticlesModule,

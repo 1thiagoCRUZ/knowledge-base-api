@@ -111,7 +111,7 @@ export class StudyPlansService {
         'article.id',
         'article.title',
         'article.slug',
-        'article.isPublished',
+        'article.status',
       ])
       .where('topic.planId = :planId', { planId: id })
       .orderBy('topic.position', 'ASC')
@@ -277,7 +277,7 @@ export class StudyPlansService {
         'article.id',
         'article.title',
         'article.slug',
-        'article.isPublished',
+        'article.status',
       ])
       .where('topic.id = :topicId AND topic.planId = :planId', {
         topicId,

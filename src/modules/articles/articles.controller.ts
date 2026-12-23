@@ -14,7 +14,11 @@ import {
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { AuthenticatedUser } from '../../common/decorators/current-user.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { PaginationQueryDto } from '../../common/dto/pagination.dto';
+import { LinksService } from '../links/links.service';
+import { ArticleVersionsService } from './article-versions.service';
 import { ArticlesService } from './articles.service';
+import { CaptureArticleDto } from './dto/capture-article.dto';
 import { CreateArticleDto } from './dto/create-article.dto';
 import { UpdateArticleDto } from './dto/update-article.dto';
 import { ListArticlesQueryDto } from './dto/list-articles-query.dto';
@@ -23,7 +27,11 @@ import { ListArticlesQueryDto } from './dto/list-articles-query.dto';
 @ApiBearerAuth()
 @Controller('articles')
 export class ArticlesController {
-  constructor(private readonly articlesService: ArticlesService) {}
+  constructor(
+    private readonly articlesService: ArticlesService,
+    private readonly versionsService: ArticleVersionsService,
+    private readonly linksService: LinksService,
+  ) {}
 
   @Post()
   create(
@@ -33,12 +41,35 @@ export class ArticlesController {
     return this.articlesService.create(user.id, dto);
   }
 
+  /** Captura rápida: só `content` é obrigatório; a nota nasce na inbox. */
+  @Post('capture')
+  capture(
+    @Body() dto: CaptureArticleDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.articlesService.capture(user.id, dto);
+  }
+
   @Get()
   findAll(
     @CurrentUser() user: AuthenticatedUser,
     @Query() query: ListArticlesQueryDto,
   ) {
     return this.articlesService.findAll(user.id, query);
+  }
+
+  // As rotas fixas da lixeira vêm antes de `:id`.
+  @Get('trash')
+  findTrash(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query() query: PaginationQueryDto,
+  ) {
+    return this.articlesService.findTrash(user.id, query);
+  }
+
+  @Delete('trash')
+  async emptyTrash(@CurrentUser() user: AuthenticatedUser) {
+    return { deleted: await this.articlesService.emptyTrash(user.id) };
   }
 
   @Get('slug/:slug')
@@ -66,6 +97,7 @@ export class ArticlesController {
     return this.articlesService.update(user.id, id, dto);
   }
 
+  /** Move para a lixeira. */
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   remove(
@@ -73,5 +105,67 @@ export class ArticlesController {
     @Param('id', ParseIntPipe) id: number,
   ) {
     return this.articlesService.remove(user.id, id);
+  }
+
+  @Post(':id/restore')
+  restore(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.articlesService.restore(user.id, id);
+  }
+
+  /** Exclui de vez. Só funciona para notas que já estão na lixeira. */
+  @Delete(':id/permanent')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  removePermanently(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.articlesService.removePermanently(user.id, id);
+  }
+
+  /** Notas que citam esta com `[[wikilink]]`, com a linha do trecho. */
+  @Get(':id/backlinks')
+  backlinks(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.linksService.backlinks(user.id, id);
+  }
+
+  /** Links que saem desta nota; os sem alvo (`resolved: false`) são notas a criar. */
+  @Get(':id/links')
+  links(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.linksService.outgoing(user.id, id);
+  }
+
+  @Get(':id/versions')
+  versions(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.versionsService.list(user.id, id);
+  }
+
+  @Get(':id/versions/:versionId')
+  version(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Param('versionId', ParseIntPipe) versionId: number,
+  ) {
+    return this.versionsService.findOne(user.id, id, versionId);
+  }
+
+  @Post(':id/versions/:versionId/restore')
+  restoreVersion(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseIntPipe) id: number,
+    @Param('versionId', ParseIntPipe) versionId: number,
+  ) {
+    return this.articlesService.restoreVersion(user.id, id, versionId);
   }
 }
