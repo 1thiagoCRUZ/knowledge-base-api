@@ -8,6 +8,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
 import { Repository } from 'typeorm';
+import { RefreshTokensService } from '../sessions/refresh-tokens.service';
 import { User } from './user.entity';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
@@ -26,6 +27,7 @@ export function normalizeEmail(email: string): string {
 export class UsersService {
   constructor(
     @InjectRepository(User) private readonly usersRepository: Repository<User>,
+    private readonly refreshTokens: RefreshTokensService,
   ) {}
 
   /**
@@ -100,5 +102,7 @@ export class UsersService {
     await this.usersRepository.update(id, {
       password: await hashPassword(dto.newPassword),
     });
+    // Quem trocou a senha por suspeita não pode continuar logado em outros lugares.
+    await this.refreshTokens.revokeAllForUser(id);
   }
 }

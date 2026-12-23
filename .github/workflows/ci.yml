@@ -18,3 +18,32 @@ jobs:
       - run: npm run lint:check
       - run: npm run build
       - run: npm test
+
+  e2e:
+    name: e2e (Postgres real)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: kb
+          POSTGRES_PASSWORD: kb
+          POSTGRES_DB: knowledge_base
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U kb -d knowledge_base"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # As migrations rodam no globalSetup dos testes.
+      - run: npm run test:e2e
+        env:
+          E2E_DB_HOST: 127.0.0.1

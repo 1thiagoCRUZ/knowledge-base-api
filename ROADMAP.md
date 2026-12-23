@@ -56,12 +56,12 @@ Legenda: ✅ feito · 🚧 em andamento · ⬜ pendente
 
 | # | Item | Estado |
 |---|---|---|
-| 22 | Testes e2e com Postgres real (supertest + service container no CI): busca, IDOR, links | ⬜ |
-| 23 | Export completo (zip de `.md` com frontmatter) e backup agendado | ⬜ |
-| 24 | Anexos e imagens (S3/R2 ou disco) | ⬜ |
-| 25 | Auth: refresh token, logout, JWT curto | ⬜ |
-| 26 | Dockerfile, deploy, logs estruturados, request-id, `/health` completo | ⬜ |
-| 27 | Histórico de entregas do n8n com reenvio | ⬜ |
+| 22 | Testes e2e com Postgres real (supertest + service container no CI): busca, IDOR, links | ✅ (47 testes; roda no CI com Postgres) |
+| 23 | Export completo (zip de `.md` com frontmatter) e backup agendado | ✅ (backup em `BACKUP_DIR`, 4h) |
+| 24 | Anexos e imagens (S3/R2 ou disco) | ✅ (disco; trocar por S3/R2 = implementar `FileStorage`) |
+| 25 | Auth: refresh token, logout, JWT curto | ✅ |
+| 26 | Dockerfile, deploy, logs estruturados, request-id, `/health` completo | ✅ (Dockerfile **não foi buildado** — sem Docker na máquina de desenvolvimento) |
+| 27 | Histórico de entregas do n8n com reenvio | ✅ |
 
 ## Deferido (só se a plataforma abrir para outras pessoas)
 

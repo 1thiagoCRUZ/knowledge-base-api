@@ -15,6 +15,14 @@ const FRONTMATTER = /^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
 /** #tag no corpo: precisa de pelo menos uma letra e não pode ser parte de um link ou palavra. */
 const INLINE_TAG = /(?:^|[\s(])#([\p{L}][\p{L}\p{N}_\-/]*)/gu;
 
+/** Tags no frontmatter: texto ("a, b" ou "a b") separa por vírgula/espaço; lista mantém cada item inteiro. */
+function asTagList(value: unknown): string[] {
+  if (typeof value === 'string') {
+    return value.split(/[,\s]+/);
+  }
+  return asStringList(value);
+}
+
 function asStringList(value: unknown): string[] {
   if (typeof value === 'string') {
     return value.split(/[,\n]/);
@@ -79,9 +87,7 @@ export function parseMarkdownNote(raw: string, fileName: string): ParsedNote {
     const cleaned = name.trim().replace(/^#+/, '');
     if (tagSlug(cleaned)) tagNames.add(cleaned);
   };
-  [...asStringList(data.tags), ...asStringList(data.tag)].forEach((raw) =>
-    raw.split(/\s+/).forEach(addTag),
-  );
+  [...asTagList(data.tags), ...asTagList(data.tag)].forEach(addTag);
   for (const match of stripCode(content).matchAll(INLINE_TAG)) {
     addTag(match[1]);
   }

@@ -23,6 +23,10 @@ export const dataSourceOptions: DataSourceOptions = {
   entities: [__dirname + '/../**/*.entity.{js,ts}'],
   migrations: [__dirname + '/migrations/*.{js,ts}'],
   synchronize: false,
+  // Tamanho do pool de conexões (padrão do driver: 10).
+  extra: process.env.DB_POOL_MAX
+    ? { max: Number(process.env.DB_POOL_MAX) }
+    : {},
 };
 
 const dataSource = new DataSource(dataSourceOptions);

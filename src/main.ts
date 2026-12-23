@@ -1,47 +1,28 @@
-import { Logger, ValidationPipe } from '@nestjs/common';
+import { ConsoleLogger, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
-import helmet from 'helmet';
 import { AppModule } from './app.module';
+import { configureApp, setupSwagger } from './app.setup';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  const isProduction = process.env.NODE_ENV === 'production';
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    // Em produção, uma linha de JSON por log, para o agregador (Loki, Datadog...) indexar.
+    logger: new ConsoleLogger({ json: isProduction, colors: !isProduction }),
+  });
   const config = app.get(ConfigService);
 
-  app.use(helmet());
-  // Aulas em Markdown podem passar do limite padrão de 100kb.
-  app.useBodyParser('json', { limit: '2mb' });
-
-  const corsOrigin = config.get<string>('CORS_ORIGIN');
-  app.enableCors({
-    origin: corsOrigin ? corsOrigin.split(',').map((o) => o.trim()) : false,
-  });
-
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true,
-      forbidNonWhitelisted: true,
-      transform: true,
-    }),
-  );
-
-  const swaggerConfig = new DocumentBuilder()
-    .setTitle('Base de Conhecimento API')
-    .setDescription('API da minha base de conhecimento pessoal')
-    .setVersion('1.0')
-    .addBearerAuth()
-    .build();
-  SwaggerModule.setup(
-    'api',
-    app,
-    SwaggerModule.createDocument(app, swaggerConfig),
-  );
+  configureApp(app, config);
+  if (config.get('SWAGGER_ENABLED', 'true') !== 'false') {
+    setupSwagger(app);
+  }
+  // Ao receber SIGTERM (deploy, docker stop), termina as requisições em andamento e fecha o banco.
+  app.enableShutdownHooks();
 
   const port = config.get<number>('PORT') ?? 3000;
   await app.listen(port);
-  logger.log(`Application is running on: http://localhost:${port}`);
+  logger.log(`Application is running on port ${port}`);
 }
 void bootstrap();

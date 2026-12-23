@@ -45,6 +45,24 @@ class EnvironmentVariables {
   @IsBooleanString()
   DB_SSL_REJECT_UNAUTHORIZED?: string;
 
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(200)
+  DB_POOL_MAX?: number;
+
+  /** Número de proxies na frente da API (ou "true"). Necessário para o rate limit ver o IP real. */
+  @IsOptional()
+  @Matches(/^(\d+|true)$/, {
+    message: 'TRUST_PROXY deve ser um número (de proxies) ou "true"',
+  })
+  TRUST_PROXY?: string;
+
+  /** "false" esconde a documentação em /api. */
+  @IsOptional()
+  @IsBooleanString()
+  SWAGGER_ENABLED?: string;
+
   @IsString()
   @MinLength(32, { message: 'JWT_SECRET deve ter pelo menos 32 caracteres' })
   JWT_SECRET: string;
@@ -55,9 +73,41 @@ class EnvironmentVariables {
   })
   JWT_EXPIRES_IN?: string;
 
+  /** Validade do refresh token, em dias. */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(365)
+  REFRESH_TOKEN_TTL_DAYS?: number;
+
   @IsOptional()
   @IsString()
   CORS_ORIGIN?: string;
+
+  /** Pasta dos anexos enviados. Em produção, use um volume persistente. */
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  UPLOADS_DIR?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  MAX_UPLOAD_MB?: number;
+
+  /** Pasta dos backups diários. Vazio = backup agendado desativado. */
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  BACKUP_DIR?: string;
+
+  /** Quantos backups manter por usuário. */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(365)
+  BACKUP_KEEP?: number;
 
   /** Chave que o n8n envia no header X-API-Key. Sem ela, o webhook fica desativado. */
   @IsOptional()

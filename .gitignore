@@ -57,3 +57,9 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 
 # Análise local do projeto
 ANALISE.md
+
+# Anexos enviados
+/uploads
+/backups
+/.e2e-uploads
+/.e2e-backups

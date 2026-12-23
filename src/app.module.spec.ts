@@ -49,6 +49,16 @@ describe('AppModule', () => {
     expect(routes).toEqual(
       expect.arrayContaining([
         'POST /articles/capture',
+        'POST /auth/refresh',
+        'POST /auth/logout',
+        'POST /auth/logout-all',
+        'GET /integrations/n8n/deliveries',
+        'POST /integrations/n8n/deliveries/:id/replay',
+        'POST /attachments',
+        'GET /files/:id',
+        'GET /export',
+        'POST /export/backup',
+        'GET /health/live',
         'POST /articles/import',
         'GET /articles/:id/backlinks',
         'GET /graph',

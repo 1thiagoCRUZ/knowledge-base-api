@@ -39,6 +39,14 @@ describe('parseMarkdownNote', () => {
     expect(note.tags.sort()).toEqual(['a', 'b']);
   });
 
+  it('tag com espaço numa lista do frontmatter continua sendo uma tag só', () => {
+    const note = parseMarkdownNote(
+      '---\ntags:\n  - Banco de Dados\n  - estudo/sql\n---\ncorpo',
+      'x.md',
+    );
+    expect(note.tags.sort()).toEqual(['Banco de Dados', 'estudo/sql']);
+  });
+
   it('não confunde heading, número ou código com tag', () => {
     const raw = '# Título\n## Seção\nIssue #123 e `#codigo`\n```\n#bloco\n```';
     expect(parseMarkdownNote(raw, 'x.md').tags).toEqual([]);

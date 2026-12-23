@@ -1,0 +1,15 @@
+node_modules
+dist
+coverage
+.git
+.github
+.env
+.env.*
+!.env.example
+uploads
+backups
+*.md
+!README.md
+docker-compose.yml
+Dockerfile
+test

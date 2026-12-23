@@ -1,3 +1,6 @@
+# Só o banco (desenvolvimento):   docker compose up -d
+# Banco + API (produção local):    docker compose --profile app up -d --build
+#   depois crie o seu usuário:     docker compose exec api npm run seed:admin:prod
 services:
   db:
     image: postgres:17-alpine
@@ -10,6 +13,34 @@ services:
       - '5432:5432'
     volumes:
       - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U kb -d knowledge_base']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    profiles: ['app']
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      # Dentro do compose o banco é o serviço "db", não localhost.
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_USER: kb
+      DB_PASSWORD: kb
+      DB_NAME: knowledge_base
+      DB_SSL: 'false'
+    ports:
+      - '3000:3000'
+    volumes:
+      # Anexos e backups; faça backup deste volume também.
+      - appdata:/data
 
 volumes:
   pgdata:
+  appdata:

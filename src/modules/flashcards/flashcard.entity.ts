@@ -66,7 +66,7 @@ export class Flashcard {
   lapses: number;
 
   /** Dia (YYYY-MM-DD, no fuso do usuário) em que o cartão volta. */
-  @Column({ type: 'date', default: () => 'CURRENT_DATE' })
+  @Column({ type: 'date' })
   dueOn: string;
 
   @Column({ type: 'timestamptz', nullable: true })

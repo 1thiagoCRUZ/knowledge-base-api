@@ -41,7 +41,9 @@ src/
 
 | Método | Rota | Descrição |
 |---|---|---|
-| POST | `/auth/login` | Retorna `access_token` (limite de 5 tentativas/min) |
+| POST | `/auth/login` | Retorna `access_token` (15 min) e `refresh_token` (30 dias). Limite de 5 tentativas/min |
+| POST | `/auth/refresh` | Troca o `refresh_token` por um par novo. Cada um vale **uma vez**; reutilizar um já trocado encerra a sessão inteira |
+| POST | `/auth/logout` · `/auth/logout-all` | Encerra a sessão do refresh token / todas as sessões (trocar a senha também encerra todas) |
 | GET / PATCH | `/users/me` | Ver/editar nome e e-mail |
 | PATCH | `/users/me/password` | Trocar senha (exige a atual) |
 | GET | `/articles` | Lista paginada. Filtros: `search`, `categoryId`, `tag` (slug), `series`, `source` (`manual`/`n8n`), `status` (`inbox`/`active`/`archived`; sem filtro, as arquivadas ficam de fora), `pinned`, `favorite`, `page`, `limit`. Fixadas vêm primeiro |
@@ -201,6 +203,30 @@ O timer roda no **front**, que é quem conta o tempo. A API guarda as configura�
 2. Ao fim de cada bloco, concluído, pulado ou interrompido, o front envia `POST /pomodoro/sessions` com `startedAt`, `endedAt`, `plannedSeconds`, `completed` e, opcionalmente, o `articleId` da aula estudada.
 3. "Ciclos concluídos hoje" vem de `GET /pomodoro/stats` (`today.completedSessions`). O "hoje" usa o `timezone` das configurações.
 
+## Anexos
+
+`POST /attachments` (multipart, campo `file`, opcional `articleId`). Aceita PNG, JPEG, GIF, WebP, PDF, TXT, MD e CSV, **conferidos pelo conteúdo** (não pelo tipo que o cliente declara); SVG é recusado de propósito. A resposta traz `markdown` pronto (`![foto.png](attachment:12)`) para colar na nota.
+
+- `GET /attachments/:id/file` baixa com o token. Para `<img src>`, que não manda cabeçalho, use `POST /attachments/:id/url` e abra o link assinado `/files/:id?exp=&sig=` (vale 5 min por padrão, máx. 1 h).
+- Os arquivos ficam em `UPLOADS_DIR` (limite `MAX_UPLOAD_MB`). **Faça backup dessa pasta** (ou use um volume): o backup agendado guarda só as notas e dados. Para S3/R2, implemente `FileStorage`.
+
+## Export e backup
+
+`GET /export` baixa um zip: notas em `Pasta-da-categoria/Título.md` com frontmatter YAML (abre no Obsidian e volta pela importação) e `_data/*.json` com flashcards (com o estado da repetição espaçada), planos de estudo, Pomodoro, tags e categorias. `?attachments=true` inclui os arquivos e reescreve `attachment:ID` para o caminho relativo.
+
+Com `BACKUP_DIR` definido, todo dia às 4h é gerado um zip por usuário em `BACKUP_DIR/user-<id>/`, mantendo os `BACKUP_KEEP` mais recentes. `POST /export/backup` faz na hora. Aponte `BACKUP_DIR` para um disco ou serviço de sincronização **diferente** do banco.
+
+## Histórico do webhook do n8n
+
+Toda chamada ao webhook (criada, atualizada, conflito, erro) fica registrada por 90 dias. Com o login normal: `GET /integrations/n8n/deliveries` (filtros `outcome`, `externalId`), `GET .../:id` (com o corpo recebido) e `POST .../:id/replay` para reprocessar. A chave do n8n não é guardada. Requisições com corpo inválido (400) não entram no histórico.
+
+## Operação
+
+- Cada resposta traz `X-Request-Id`; o log de acesso (JSON em produção) registra método, rota, status, duração e usuário — nunca query string, corpo ou cabeçalhos.
+- `GET /health/live` (sem banco, para o healthcheck do container) e `GET /health` (banco com latência; `status: degraded` se faltam migrations; 503 se o banco cair).
+- Atrás de proxy, defina `TRUST_PROXY`. `SWAGGER_ENABLED=false` esconde `/api`.
+- **Docker**: `docker compose --profile app up -d --build` sobe banco e API (as migrations rodam na entrada; `RUN_MIGRATIONS=false` desliga). Depois: `docker compose exec api npm run seed:admin:prod`. *O Dockerfile ainda não foi buildado em um ambiente com Docker; se algo falhar, me avise.*
+
 ## Isolamento por usuário (IDOR)
 
 Por enquanto só há um usuário, mas o código já está pronto para vários. Ao criar uma feature nova, siga a mesma convenção:
@@ -234,6 +260,8 @@ Veja `.env.example`. A aplicação não sobe se faltar alguma obrigatória. Em b
 | `start:dev` | Servidor com hot reload |
 | `build` / `start:prod` | Compila e roda o build |
 | `test` / `test:cov` | Testes unitários |
+| `test:e2e` | Testes e2e contra Postgres real (`E2E_DB_*`; padrão = o `docker-compose`). Só roda em banco local |
+| `migration:run:prod` / `seed:admin:prod` | Versões que usam o build (`dist/`), para produção |
 | `lint` / `lint:check` | ESLint (com/sem `--fix`) |
 | `format` | Prettier |
 | `migration:generate -- src/database/migrations/<nome>` | Gera migration a partir das entidades |

@@ -13,6 +13,8 @@ import { DailyModule } from './modules/daily/daily.module';
 import { FlashcardsModule } from './modules/flashcards/flashcards.module';
 import { ReviewModule } from './modules/review/review.module';
 import { StatsModule } from './modules/stats/stats.module';
+import { AttachmentsModule } from './modules/attachments/attachments.module';
+import { ExportModule } from './modules/export/export.module';
 import { SearchModule } from './modules/search/search.module';
 import { UsersModule } from './modules/users/users.module';
 import { ArticlesModule } from './modules/articles/articles.module';
@@ -43,6 +45,8 @@ import { HealthController } from './modules/health/health.controller';
     FlashcardsModule,
     ReviewModule,
     StatsModule,
+    AttachmentsModule,
+    ExportModule,
   ],
   controllers: [HealthController],
   providers: [
