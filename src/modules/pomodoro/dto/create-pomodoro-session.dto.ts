@@ -42,4 +42,12 @@ export class CreatePomodoroSessionDto {
   @IsOptional()
   @IsInt()
   articleId?: number;
+
+  @ApiPropertyOptional({
+    description:
+      'Tópico da Tabela de Estudos trabalhado no bloco (alimenta as horas reais do plano)',
+  })
+  @IsOptional()
+  @IsInt()
+  topicId?: number;
 }

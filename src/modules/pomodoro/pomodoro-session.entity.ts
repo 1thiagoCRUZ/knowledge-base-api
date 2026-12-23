@@ -10,6 +10,7 @@ import {
 } from 'typeorm';
 import { User } from '../users/user.entity';
 import { Article } from '../articles/article.entity';
+import { StudyTopic } from '../study-plans/study-topic.entity';
 
 export const POMODORO_SESSION_TYPES = [
   'focus',
@@ -71,6 +72,18 @@ export class PomodoroSession {
     foreignKeyConstraintName: 'FK_pomodoro_session_articleId',
   })
   article: Article | null;
+
+  /** Tópico da Tabela de Estudos trabalhado durante o bloco (opcional). */
+  @Index('IDX_pomodoro_session_topicId')
+  @Column({ type: 'integer', nullable: true })
+  topicId: number | null;
+
+  @ManyToOne(() => StudyTopic, { onDelete: 'SET NULL', nullable: true })
+  @JoinColumn({
+    name: 'topicId',
+    foreignKeyConstraintName: 'FK_pomodoro_session_topicId',
+  })
+  topic: StudyTopic | null;
 
   @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;

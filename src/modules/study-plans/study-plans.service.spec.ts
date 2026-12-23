@@ -60,6 +60,7 @@ describe('StudyPlansService', () => {
   let service: StudyPlansService;
   let plans: { findOneBy: jest.Mock; find: jest.Mock };
   let topics: {
+    createQueryBuilder: jest.Mock;
     find: jest.Mock;
     save: jest.Mock<Promise<void>, [StudyTopic]>;
     manager: { transaction: jest.Mock };
@@ -72,6 +73,7 @@ describe('StudyPlansService', () => {
       find: jest.fn(),
     };
     topics = {
+      createQueryBuilder: jest.fn(),
       find: jest.fn(),
       save: jest.fn<Promise<void>, [StudyTopic]>(),
       manager: { transaction: jest.fn() },
@@ -195,6 +197,36 @@ describe('StudyPlansService', () => {
       await expect(
         service.updateTopic(7, 1, 5, { title: 'x' }),
       ).rejects.toBeInstanceOf(NotFoundException);
+    });
+  });
+
+  describe('assertTopicOwned', () => {
+    const ownershipQuery = (exists: boolean) => {
+      const qb = {
+        innerJoin: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        getExists: jest.fn().mockResolvedValue(exists),
+      };
+      topics.createQueryBuilder.mockReturnValue(qb);
+      return qb;
+    };
+
+    it('confere o dono pelo plano, na própria consulta', async () => {
+      const qb = ownershipQuery(true);
+      await expect(service.assertTopicOwned(7, 3)).resolves.toBeUndefined();
+      expect(qb.innerJoin).toHaveBeenCalledWith(
+        'topic.plan',
+        'plan',
+        'plan.userId = :userId',
+        { userId: 7 },
+      );
+    });
+
+    it('tópico de outro usuário é 404', async () => {
+      ownershipQuery(false);
+      await expect(service.assertTopicOwned(7, 3)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
     });
   });
 });

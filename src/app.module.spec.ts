@@ -55,6 +55,10 @@ describe('AppModule', () => {
         'GET /tags/tree',
         'POST /daily/today',
         'GET /search',
+        'GET /flashcards/queue',
+        'POST /flashcards/:id/review',
+        'GET /review/today',
+        'GET /stats/study',
       ]),
     );
     await app.close();

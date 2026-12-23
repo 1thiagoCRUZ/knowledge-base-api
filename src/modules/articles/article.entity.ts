@@ -49,6 +49,7 @@ export type ArticleStatus = (typeof ARTICLE_STATUSES)[number];
 )
 @Index('IDX_article_search', { synchronize: false })
 @Index('IDX_article_aliasKeys', { synchronize: false })
+@Index('IDX_article_userId_nextReviewOn', { synchronize: false })
 @Index('IDX_article_userId_titleKey', ['userId', 'titleKey'])
 export class Article {
   @PrimaryGeneratedColumn()
@@ -103,6 +104,17 @@ export class Article {
 
   @Column({ default: false })
   isPinned: boolean;
+
+  /** Quantas vezes a nota foi revisada (sobe a escada de intervalos da revisão periódica). */
+  @Column({ type: 'integer', default: 0 })
+  reviewCount: number;
+
+  /** Próxima revisão (YYYY-MM-DD). Nulo = a nota está fora da rotação de revisão. */
+  @Column({ type: 'date', nullable: true })
+  nextReviewOn: string | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  lastReviewedAt: Date | null;
 
   @Column({ default: false })
   isFavorite: boolean;

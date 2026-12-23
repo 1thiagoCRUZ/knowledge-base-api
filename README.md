@@ -26,6 +26,9 @@ src/
     links/       # [[wikilinks]], backlinks e /graph
     daily/       # /daily (notas diárias)
     search/      # /search (notas + tópicos de estudo)
+    flashcards/  # /flashcards (cartões, fila e revisão espaçada)
+    review/      # /review (revisar hoje, revisão periódica de notas)
+    stats/       # /stats/study (sequência, foco, revisões)
     categories/  # /categories
     tags/        # /tags
     integrations/n8n/  # POST /integrations/n8n/lessons (webhook)
@@ -58,6 +61,15 @@ src/
 | POST | `/daily/today` · `/daily/:date` | Abre a nota do dia (cria com o modelo se não existir: 201, senão 200). `today` usa o fuso das configurações do Pomodoro |
 | GET | `/daily/:date` | Só lê a nota do dia (404 se não existir) |
 | GET | `/tags/tree` | Tags em árvore (`estudo/sql` dentro de `estudo`) com contagem de notas |
+| CRUD | `/flashcards[/:id]` | Cartões de revisão espaçada. Filtros: `articleId`, `state` (`new`/`learning`/`review`), `suspended`, `due`, `search` |
+| POST | `/flashcards/bulk` · `/flashcards/from-note/:articleId` | Vários de uma vez / cria das linhas `Pergunta :: Resposta` da nota |
+| GET | `/flashcards/queue` | Fila de hoje (`limit`, `newLimit`), com `preview` dos intervalos de cada botão |
+| POST | `/flashcards/:id/review` | `{ "grade": "again" \| "hard" \| "good" \| "easy" }`; devolve o cartão reagendado |
+| GET | `/flashcards/stats?days=30` | Revisões por dia, retenção, cartões por estado e previsão dos próximos 14 dias |
+| GET | `/review/today` | Tudo que pede revisão hoje: cartões vencidos + notas na rotação |
+| PUT | `/review/notes/:id` | `{ "enabled": true }` coloca a nota na rotação de revisão periódica (ou tira) |
+| POST | `/review/notes/:id/done` | `{ "rating": "again" \| "good" \| "easy" }` marca a nota como revisada e agenda a próxima |
+| GET | `/stats/study?days=30` | Sequência de dias, foco/revisões/tópicos por dia, tempo por plano e por tag |
 | GET | `/graph` | Nós e arestas do grafo. `center` + `depth` (1–5) dão o grafo local; `includeArchived`, `includeUnresolved` |
 | CRUD | `/categories`, `/tags` | `slug` gerado do nome se omitido. Categoria com artigos não pode ser excluída (409) |
 | POST | `/integrations/n8n/lessons` | Webhook do n8n (header `X-API-Key`). Ver abaixo |
@@ -67,7 +79,7 @@ src/
 | PATCH / DELETE | `/study-plans/:id/topics/:topicId` | Edita uma linha (status, prioridade, módulo, carga horária, aula vinculada) / remove |
 | PUT | `/study-plans/:id/topics/order` | Reordena (`{ "topicIds": [...] }` com todos os IDs, na nova ordem) |
 | GET / PATCH | `/pomodoro/settings` | Durações de foco/pausas, ciclos até a pausa longa, auto-start, fuso horário |
-| POST | `/pomodoro/sessions` | Registra um bloco encerrado (`focus`, `short_break`, `long_break`), concluído ou não |
+| POST | `/pomodoro/sessions` | Registra um bloco encerrado (`focus`, `short_break`, `long_break`), concluído ou não. `articleId` e `topicId` (tópico da Tabela de Estudos) são opcionais |
 | GET / DELETE | `/pomodoro/sessions[/:id]` | Histórico paginado (`from`, `to`) / apagar registro |
 | GET | `/pomodoro/stats?days=7` | Foco por dia, total do período, "hoje" e aulas mais estudadas |
 | GET | `/health` | Verifica a conexão com o banco |
@@ -152,7 +164,34 @@ Cada **plano** (ex.: "SQL do zero") tem **tópicos**, que são as linhas da tabe
 | `articleId` | Aula vinculada ao tópico (`null` desvincula) |
 | `notes` | Anotações |
 
-Na edição (`PATCH`), campos opcionais aceitam `null` para limpar. O plano retorna `progress` com total de tópicos, concluídos, em andamento, minutos totais e concluídos, e percentual.
+As **horas reais** vêm do Pomodoro: informe `topicId` ao registrar o bloco e `GET /study-plans/:id` devolve `focusMinutes` em cada tópico e em `progress`, para comparar com `estimatedMinutes`. Na edição (`PATCH`), campos opcionais aceitam `null` para limpar. O plano retorna `progress` com total de tópicos, concluídos, em andamento, minutos totais e concluídos, e percentual.
+
+## Flashcards e revisão espaçada
+
+**Cartões.** Cada cartão tem `front` e `back` (Markdown) e, opcionalmente, a nota de origem. Escreva `Pergunta :: Resposta` numa linha da nota (também em itens de lista) e chame `POST /flashcards/from-note/:articleId`: as perguntas que já viraram cartão são puladas. Linhas dentro de código e `:::` são ignoradas.
+
+**Agendamento (SM-2 adaptado, 4 botões).** Cada resposta (`POST /flashcards/:id/review`) reagenda o cartão:
+
+| Botão | Efeito |
+|---|---|
+| `again` | Errou: zera os acertos seguidos, soma um lapso, baixa a facilidade (−0,2) e o cartão volta **hoje** |
+| `hard` | Intervalo cresce pouco (×1,2), facilidade −0,15 |
+| `good` | 1 dia → 6 dias → intervalo × facilidade (SM-2 clássico) |
+| `easy` | Intervalo maior (×1,3 de bônus), facilidade +0,15 |
+
+A facilidade começa em 2,5 e nunca fica abaixo de 1,3; um acerto nunca encurta o intervalo, que tem teto de 5 anos. A data de retorno (`dueOn`) é um **dia** no fuso das configurações do Pomodoro, então os cartões do dia aparecem todos de manhã, e não "24h depois" da última revisão.
+
+**Fila.** `GET /flashcards/queue` traz primeiro os vencidos (os mais atrasados antes) e depois os novos, até o limite diário (`newLimit`, padrão 10; os novos já vistos hoje descontam). `counts` mostra quantos faltam, e cada cartão traz `preview` com os dias de cada botão (`{ again: 0, hard: 1, good: 1, easy: 4 }`) para rotular os botões. Um cartão errado continua vencido hoje: o front deve recolocá-lo no fim da fila e reler a fila até esvaziar.
+
+**Estado do cartão** (`state`): `new` (nunca revisado), `learning` (errou e está recomeçando) ou `review` (na escada de intervalos). Cada revisão fica registrada e alimenta `GET /flashcards/stats` (retenção = % de respostas diferentes de `again`).
+
+## Revisar hoje
+
+`GET /review/today` junta o que pede atenção: os números da fila de flashcards e as **notas na rotação de revisão periódica**. Para uma nota entrar na rotação, use `PUT /review/notes/:id` com `{ "enabled": true }`. Depois de reler, `POST /review/notes/:id/done` agenda a próxima revisão numa escada de 1, 3, 7, 14, 30, 60, 120 e 240 dias: `good` sobe um degrau, `easy` sobe dois e `again` recomeça. Só notas `active` aparecem.
+
+## Estatísticas de estudo
+
+`GET /stats/study?days=30` devolve a **sequência de dias** (`streak.current` e `streak.longest`), as séries diárias (`focusMinutes`, `flashcardReviews`, `topicsCompleted`, `notesReviewed`), os totais, o tempo de foco por **plano** (blocos do Pomodoro com `topicId`) e por **tag** (blocos com `articleId`; um bloco conta para cada tag da nota). Um dia conta para a sequência se teve bloco de foco concluído, revisão de flashcard, tópico concluído ou nota revisada. A sequência só quebra quando um dia termina sem atividade, então hoje sem estudo ainda não zera.
 
 ## Pomodoro
 

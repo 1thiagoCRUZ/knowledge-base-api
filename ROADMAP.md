@@ -37,11 +37,12 @@ Legenda: ✅ feito · 🚧 em andamento · ⬜ pendente
 
 | # | Item | Estado |
 |---|---|---|
-| 14 | Flashcards e revisão espaçada (SM-2) | ⬜ |
-| 15 | Fila "revisar hoje" (cards vencidos + notas sem revisão) | ⬜ |
-| 16 | Ligar Pomodoro a tópicos e comparar horas reais com estimadas | ⬜ |
-| 17 | Estatísticas de estudo (streak, tempo por plano e por tag) | ⬜ |
-| 18 | Gerar tópicos do plano por IA + botão "Gerar aula" por tópico (n8n) | ⬜ |
+| 14 | Flashcards com revisão espaçada (SM-2 adaptado, 4 botões), cartões `Pergunta :: Resposta` direto da nota, limite diário de novos | ✅ |
+| 14b | Cartões cloze (`{{c1::...}}`), cartões reversos, imagem no cartão, migrar para FSRS | ⬜ |
+| 15 | `GET /review/today`: cartões vencidos + notas na rotação de revisão periódica | ✅ |
+| 16 | Pomodoro ligado a tópicos (`topicId`); o plano mostra as horas reais (`focusMinutes`) ao lado das estimadas | ✅ |
+| 17 | `GET /stats/study`: sequência de dias, foco/revisões/tópicos por dia, tempo por plano e por tag | ✅ |
+| 18 | Gerar tópicos do plano por IA + botão "Gerar aula" por tópico (n8n). **Precisa de um LLM** | ⬜ |
 
 ## Fase 4 — Assistente
 

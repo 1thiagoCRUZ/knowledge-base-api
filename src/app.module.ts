@@ -10,6 +10,9 @@ import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { TypeOrmExceptionFilter } from './common/filters/typeorm-exception.filter';
 import { AuthModule } from './modules/auth/auth.module';
 import { DailyModule } from './modules/daily/daily.module';
+import { FlashcardsModule } from './modules/flashcards/flashcards.module';
+import { ReviewModule } from './modules/review/review.module';
+import { StatsModule } from './modules/stats/stats.module';
 import { SearchModule } from './modules/search/search.module';
 import { UsersModule } from './modules/users/users.module';
 import { ArticlesModule } from './modules/articles/articles.module';
@@ -37,6 +40,9 @@ import { HealthController } from './modules/health/health.controller';
     StudyPlansModule,
     DailyModule,
     SearchModule,
+    FlashcardsModule,
+    ReviewModule,
+    StatsModule,
   ],
   controllers: [HealthController],
   providers: [

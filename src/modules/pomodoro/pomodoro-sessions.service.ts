@@ -13,6 +13,7 @@ import {
 } from 'typeorm';
 import { Paginated, paginate } from '../../common/dto/pagination.dto';
 import { ArticlesService } from '../articles/articles.service';
+import { StudyPlansService } from '../study-plans/study-plans.service';
 import { PomodoroSession } from './pomodoro-session.entity';
 import { PomodoroSettingsService } from './pomodoro-settings.service';
 import {
@@ -65,6 +66,7 @@ export class PomodoroSessionsService {
     private readonly sessionsRepository: Repository<PomodoroSession>,
     private readonly settingsService: PomodoroSettingsService,
     private readonly articlesService: ArticlesService,
+    private readonly studyPlansService: StudyPlansService,
   ) {}
 
   async create(
@@ -79,6 +81,10 @@ export class PomodoroSessionsService {
       await this.articlesService.assertOwned(userId, dto.articleId);
     }
 
+    if (dto.topicId !== undefined) {
+      await this.studyPlansService.assertTopicOwned(userId, dto.topicId);
+    }
+
     const session = this.sessionsRepository.create({
       userId,
       type: dto.type,
@@ -88,6 +94,7 @@ export class PomodoroSessionsService {
       durationSeconds,
       completed: dto.completed,
       articleId: dto.articleId ?? null,
+      topicId: dto.topicId ?? null,
     });
     return this.sessionsRepository.save(session);
   }

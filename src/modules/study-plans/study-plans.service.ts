@@ -102,6 +102,40 @@ export class StudyPlansService {
     });
   }
 
+  /** Garante que o tópico existe e pertence a um plano do usuário. */
+  async assertTopicOwned(userId: number, topicId: number): Promise<void> {
+    const exists = await this.topicsRepository
+      .createQueryBuilder('topic')
+      .innerJoin('topic.plan', 'plan', 'plan.userId = :userId', { userId })
+      .where('topic.id = :topicId', { topicId })
+      .getExists();
+    if (!exists) {
+      throw new NotFoundException(`Tópico ${topicId} não encontrado.`);
+    }
+  }
+
+  /** Minutos de foco (Pomodoro) gastos em cada tópico, contando blocos interrompidos também. */
+  private async focusMinutesByTopic(
+    userId: number,
+    topicIds: number[],
+  ): Promise<Map<number, number>> {
+    if (topicIds.length === 0) {
+      return new Map();
+    }
+    const rows = await this.topicsRepository.query<
+      { topicId: number; seconds: number }[]
+    >(
+      `SELECT "topicId", SUM("durationSeconds")::int AS seconds
+         FROM pomodoro_session
+        WHERE "userId" = $1 AND type = 'focus' AND "topicId" = ANY($2::int[])
+        GROUP BY "topicId"`,
+      [userId, topicIds],
+    );
+    return new Map(
+      rows.map((row) => [row.topicId, Math.round(row.seconds / 60)]),
+    );
+  }
+
   /** Busca full-text nos tópicos (título, módulo e anotações), só nos planos do usuário. */
   async searchTopics(userId: number, search: string, limit: number) {
     const vector = `to_tsvector('portuguese', topic.title || ' ' || coalesce(topic.module, '') || ' ' || coalesce(topic.notes, ''))`;
@@ -150,10 +184,19 @@ export class StudyPlansService {
       .addOrderBy('topic.id', 'ASC')
       .getMany();
 
+    const focusByTopic = await this.focusMinutesByTopic(
+      userId,
+      topics.map((topic) => topic.id),
+    );
+    const withFocus = topics.map((topic) =>
+      Object.assign(topic, { focusMinutes: focusByTopic.get(topic.id) ?? 0 }),
+    );
+    const focusMinutes = [...focusByTopic.values()].reduce((a, b) => a + b, 0);
+
     return {
       ...instanceToPlain(plan),
-      progress: summarizeTopics(topics),
-      topics,
+      progress: { ...summarizeTopics(topics), focusMinutes },
+      topics: withFocus,
     };
   }
 
