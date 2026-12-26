@@ -22,6 +22,7 @@ Object.assign(process.env, {
   JWT_SECRET: 'e2e-secret-'.padEnd(48, 'x'),
   JWT_EXPIRES_IN: '15m',
   N8N_API_KEY: 'e2e-n8n-key-'.padEnd(40, 'k'),
+  MCP_API_KEY: 'e2e-mcp-key-'.padEnd(40, 'k'),
   UPLOADS_DIR: process.env.E2E_UPLOADS_DIR ?? './.e2e-uploads',
   BACKUP_DIR: process.env.E2E_BACKUP_DIR ?? './.e2e-backups',
   BACKUP_KEEP: '2',

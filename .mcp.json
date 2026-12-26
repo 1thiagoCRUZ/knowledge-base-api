@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "base-de-conhecimento": {
+      "type": "http",
+      "url": "http://localhost:3000/mcp",
+      "headers": {
+        "x-api-key": "${MCP_API_KEY:-dev-only-mcp-key-xxxxxxxxxxxxxxxxxxxxxxx}"
+      }
+    }
+  }
+}

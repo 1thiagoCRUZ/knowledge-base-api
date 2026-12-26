@@ -123,6 +123,20 @@ Regras:
 - `series` e `seriesPosition` são opcionais e servem para agrupar aulas de um curso (`GET /articles?series=SQL do zero` lista em ordem).
 - Respostas: `201` (criada) ou `200` (atualizada), com `{ status, id, slug, noteStatus }`.
 
+## Servidor MCP
+
+`POST /mcp` deixa uma IA (Claude Code, por exemplo) usar a base, com a chave `MCP_API_KEY` no header `X-API-Key`. Ferramentas:
+
+| Ferramenta | O que faz |
+|---|---|
+| `search_notes` | busca nas notas; se nenhuma tiver todas as palavras, aceita qualquer uma |
+| `read_note` | lê uma nota inteira |
+| `capture_note` | cria uma nota na caixa de entrada |
+
+Não há como editar nem apagar por aqui. Tudo é feito em nome do dono da base, e o que a IA ler é enviado ao provedor dela.
+
+Para usar no Claude Code: rode `npm run start:dev`, abra uma sessão nova nesta pasta e aprove o servidor `base-de-conhecimento` (configurado em `.mcp.json`). Para apontar para outra chave, defina a variável de ambiente `MCP_API_KEY`.
+
 ## Notas, links e grafo
 
 **Ciclo de vida** (`status`): `inbox` (ainda não revisada; é onde caem a captura rápida e o n8n) → `active` (nota em uso) → `archived` (guardada, fora das listagens e do grafo por padrão). Criar uma nota completa com `POST /articles` já a deixa `active`.

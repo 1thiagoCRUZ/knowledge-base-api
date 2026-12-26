@@ -23,6 +23,7 @@ import { TagsModule } from './modules/tags/tags.module';
 import { N8nModule } from './modules/integrations/n8n/n8n.module';
 import { PomodoroModule } from './modules/pomodoro/pomodoro.module';
 import { StudyPlansModule } from './modules/study-plans/study-plans.module';
+import { McpModule } from './modules/mcp/mcp.module';
 import { HealthController } from './modules/health/health.controller';
 
 @Module({
@@ -47,6 +48,7 @@ import { HealthController } from './modules/health/health.controller';
     StatsModule,
     AttachmentsModule,
     ExportModule,
+    McpModule,
   ],
   controllers: [HealthController],
   providers: [

@@ -113,6 +113,11 @@ class EnvironmentVariables {
   @IsOptional()
   @MinLength(32, { message: 'N8N_API_KEY deve ter pelo menos 32 caracteres' })
   N8N_API_KEY?: string;
+
+  /** Chave do cliente MCP (header X-API-Key). Sem ela, o /mcp fica desativado. */
+  @IsOptional()
+  @MinLength(32, { message: 'MCP_API_KEY deve ter pelo menos 32 caracteres' })
+  MCP_API_KEY?: string;
 }
 
 export function validateEnv(config: Record<string, unknown>) {

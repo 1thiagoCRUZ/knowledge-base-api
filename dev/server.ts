@@ -68,6 +68,7 @@ async function main() {
     PORT: apiPort,
     JWT_SECRET: 'dev-only-secret-'.padEnd(48, 'x'),
     N8N_API_KEY: 'dev-only-n8n-key-'.padEnd(40, 'x'),
+    MCP_API_KEY: 'dev-only-mcp-key-'.padEnd(40, 'x'),
     UPLOADS_DIR: join(DATA_DIR, 'uploads'),
     BACKUP_DIR: join(DATA_DIR, 'backups'),
   });
