@@ -138,8 +138,8 @@ export class StudyPlansService {
 
   /** Busca full-text nos tópicos (título, módulo e anotações), só nos planos do usuário. */
   async searchTopics(userId: number, search: string, limit: number) {
-    const vector = `to_tsvector('portuguese', topic.title || ' ' || coalesce(topic.module, '') || ' ' || coalesce(topic.notes, ''))`;
-    const query = `websearch_to_tsquery('portuguese', :search)`;
+    const vector = `public.kb_search_vector(topic.title || ' ' || coalesce(topic.module, '') || ' ' || coalesce(topic.notes, ''))`;
+    const query = `public.kb_search_query(:search)`;
     const rows = await this.topicsRepository
       .createQueryBuilder('topic')
       .innerJoin('topic.plan', 'plan', 'plan.userId = :userId', { userId })

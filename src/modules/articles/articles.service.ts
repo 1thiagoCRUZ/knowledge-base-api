@@ -29,7 +29,7 @@ import { ListArticlesQueryDto } from './dto/list-articles-query.dto';
 import { cleanAliases, noteKeys } from './note-keys';
 import { deriveTitle } from './note-title';
 
-const SEARCH_QUERY = `websearch_to_tsquery('portuguese', :search)`;
+const SEARCH_QUERY = `public.kb_search_query(:search)`;
 
 /**
  * Delimitadores do trecho destacado. Não são HTML de propósito: o conteúdo é
@@ -397,7 +397,10 @@ export class ArticlesService {
       .createQueryBuilder('article')
       .select('article.id', 'id')
       .addSelect(
-        `ts_headline('portuguese', article.content, ${SEARCH_QUERY}, :options)`,
+        // O destaque usa um dicionário por vez: se o português não marcar nada, tenta o inglês.
+        `CASE WHEN strpos(ts_headline('portuguese', article.content, ${SEARCH_QUERY}, :options), '${SNIPPET_START}') > 0
+          THEN ts_headline('portuguese', article.content, ${SEARCH_QUERY}, :options)
+          ELSE ts_headline('english', article.content, ${SEARCH_QUERY}, :options) END`,
         'snippet',
       )
       .where('article.id IN (:...ids)', { ids })

@@ -37,7 +37,7 @@ export class McpService {
       'search_notes',
       {
         description:
-          'Busca nas notas por palavras do título e do conteúdo (as arquivadas ficam de fora). As palavras são comparadas inteiras: se não achar, tente sinônimos, singular e plural. Devolve id, título e um trecho, com os termos entre ⟪ e ⟫.',
+          'Busca nas notas por palavras do título e do conteúdo (as arquivadas ficam de fora). Acha singular e plural e ignora acentos; se não achar, tente sinônimos. Devolve id, título e um trecho, com os termos entre ⟪ e ⟫.',
         inputSchema: {
           query: z.string().trim().min(2).max(300),
           limit: z.number().int().min(1).max(20).optional(),

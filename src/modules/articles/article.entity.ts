@@ -18,10 +18,10 @@ import { Tag } from '../tags/tag.entity';
 
 /**
  * Índice GIN de busca full-text, criado na migration com
- * to_tsvector('portuguese', title || ' ' || content).
+ * public.kb_search_vector(title || ' ' || content).
  * `synchronize: false` impede o TypeORM de tentar recriá-lo.
  */
-export const ARTICLE_SEARCH_VECTOR = `to_tsvector('portuguese', article.title || ' ' || article.content)`;
+export const ARTICLE_SEARCH_VECTOR = `public.kb_search_vector(article.title || ' ' || article.content)`;
 
 export const ARTICLE_SOURCES = ['manual', 'n8n', 'daily', 'import'] as const;
 export type ArticleSource = (typeof ARTICLE_SOURCES)[number];
