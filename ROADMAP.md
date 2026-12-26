@@ -52,6 +52,19 @@ Legenda: ✅ feito · 🚧 em andamento · ⬜ pendente
 | 20 | Perguntar a uma nota / resumir uma série inteira | ⬜ |
 | 21 | Sugerir tags, categoria e links ao entrar na inbox | ⬜ |
 
+## Ideias anotadas (ainda sem fase)
+
+| Ideia | Detalhe |
+|---|---|
+| Aulas como artefato HTML | A IA gera a aula seguindo a skill [`/lesson`](https://ganeko.dev/skills/lesson): um conceito por aula, problema antes do nome técnico, diagramas, perguntas com resposta escondida e fontes primárias. A saída é um único `.html` |
+| Gravar áudio e transcrever | Para anotações do dia a dia. **Precisa de um serviço ou modelo de transcrição** |
+
+Para a ideia dos artefatos, falta decidir:
+
+- Onde guardar e como exibir o HTML. A nota hoje é Markdown; HTML gerado por IA deve abrir isolado (`iframe` com `sandbox`, sem acesso à sessão).
+- Como o n8n envia: o webhook só aceita Markdown em `content`.
+- Licença da skill: a página não informa; conferir no [repositório](https://github.com/YudiG12/ganeko-skills) antes de copiar.
+
 ## Fase 5 — Robustez e operação
 
 | # | Item | Estado |
