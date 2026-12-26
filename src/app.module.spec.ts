@@ -4,6 +4,17 @@ jest.mock('./database/data-source', () => ({
   dataSourceOptions: { type: 'postgres', entities: [] },
 }));
 
+// Antes dos imports: o AppModule valida o ambiente assim que é carregado, e o CI
+// não tem .env.
+Object.assign(process.env, {
+  JWT_SECRET: 'x'.repeat(48),
+  DB_HOST: 'localhost',
+  DB_PORT: '5432',
+  DB_USER: 'x',
+  DB_PASSWORD: 'x',
+  DB_NAME: 'x',
+});
+
 import { Test } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
 import { AppModule } from './app.module';
@@ -14,13 +25,6 @@ interface RouterLayer {
 
 describe('AppModule', () => {
   it('resolve todas as dependências e registra as rotas principais', async () => {
-    Object.assign(process.env, {
-      JWT_SECRET: 'x'.repeat(48),
-      DB_HOST: 'localhost',
-      DB_USER: 'x',
-      DB_PASSWORD: 'x',
-      DB_NAME: 'x',
-    });
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(DataSource)
       .useValue({
