@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -211,6 +212,7 @@ export class StudyPlansService {
             userId,
             title: dto.title,
             description: dto.description ?? null,
+            aiEnabled: dto.aiEnabled ?? false,
           }),
         );
         await this.insertTopics(manager, plan.id, topics, 0);
@@ -228,6 +230,9 @@ export class StudyPlansService {
     }
     if (dto.description !== undefined) {
       plan.description = dto.description;
+    }
+    if (dto.aiEnabled !== undefined) {
+      plan.aiEnabled = dto.aiEnabled;
     }
     await this.plansRepository.save(plan);
     return this.findOne(userId, id);
@@ -327,6 +332,85 @@ export class StudyPlansService {
       }
     });
     return this.findOne(userId, planId);
+  }
+
+  // --------------------------------------------------------------------- IA
+
+  /** O plano da IA mais antigo que ainda não tem roteiro. */
+  async findPendingRoadmap(userId: number) {
+    const plan = await this.plansRepository
+      .createQueryBuilder('plan')
+      .leftJoin('plan.topics', 'topic')
+      .where('plan.userId = :userId AND plan.aiEnabled = true', { userId })
+      .andWhere('topic.id IS NULL')
+      .orderBy('plan.createdAt', 'ASC')
+      .addOrderBy('plan.id', 'ASC')
+      .getOne();
+    return plan
+      ? { id: plan.id, title: plan.title, description: plan.description }
+      : null;
+  }
+
+  /** Grava o roteiro gerado. Não mexe num plano que já tem tópicos. */
+  async fillRoadmap(
+    userId: number,
+    planId: number,
+    topics: CreateStudyTopicDto[],
+  ) {
+    await this.findOwnedPlan(userId, planId);
+    if (await this.topicsRepository.existsBy({ planId })) {
+      throw new ConflictException('Este plano já tem roteiro.');
+    }
+    await this.topicsRepository.manager.transaction((manager) =>
+      this.insertTopics(manager, planId, topics, 0),
+    );
+    return this.findOne(userId, planId);
+  }
+
+  /** Próximo tópico sem aula, na ordem dos planos e da tabela. */
+  async findNextLessonTopic(userId: number) {
+    const topic = await this.topicsRepository
+      .createQueryBuilder('topic')
+      .innerJoinAndSelect(
+        'topic.plan',
+        'plan',
+        'plan.userId = :userId AND plan.aiEnabled = true',
+        { userId },
+      )
+      .where('topic.articleId IS NULL')
+      .andWhere(`topic.status <> 'done'`)
+      .orderBy('plan.createdAt', 'ASC')
+      .addOrderBy('plan.id', 'ASC')
+      .addOrderBy('topic.position', 'ASC')
+      .addOrderBy('topic.id', 'ASC')
+      .getOne();
+    if (!topic) {
+      return { topic: null };
+    }
+    const siblings = await this.topicsRepository.find({
+      where: { planId: topic.planId },
+      order: { position: 'ASC', id: 'ASC' },
+      select: { id: true, title: true },
+    });
+    const index = siblings.findIndex((sibling) => sibling.id === topic.id);
+    const { plan } = topic;
+    return {
+      plan: { id: plan.id, title: plan.title, description: plan.description },
+      topic: {
+        id: topic.id,
+        title: topic.title,
+        module: topic.module,
+        notes: topic.notes,
+        position: index + 1,
+      },
+      /** O que já veio antes, para a IA não repetir conteúdo. */
+      previous: siblings.slice(0, index).map((sibling) => sibling.title),
+    };
+  }
+
+  /** Liga a aula ao tópico (a posse do tópico já foi conferida). */
+  async linkLesson(topicId: number, articleId: number): Promise<void> {
+    await this.topicsRepository.update(topicId, { articleId });
   }
 
   // ------------------------------------------------------------- auxiliares

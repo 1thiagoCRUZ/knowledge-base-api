@@ -5,6 +5,7 @@ import {
   ArrayMinSize,
   ArrayUnique,
   IsArray,
+  IsBoolean,
   IsInt,
   IsNotEmpty,
   IsOptional,
@@ -27,6 +28,14 @@ export class CreateStudyPlanDto {
   @IsOptional()
   @IsString()
   description?: string;
+
+  @ApiPropertyOptional({
+    default: false,
+    description: 'A IA monta o roteiro (se não houver tópicos) e gera as aulas',
+  })
+  @IsOptional()
+  @IsBoolean()
+  aiEnabled?: boolean;
 
   @ApiPropertyOptional({
     type: [CreateStudyTopicDto],
@@ -52,6 +61,11 @@ export class UpdateStudyPlanDto {
   @IsOptional()
   @IsString()
   description?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptionalNonNull()
+  @IsBoolean()
+  aiEnabled?: boolean;
 }
 
 export class AddStudyTopicsDto {

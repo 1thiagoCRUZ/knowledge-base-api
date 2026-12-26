@@ -116,6 +116,17 @@ Quando o workflow termina de gerar uma aula, ele envia para a API, que salva na 
 
 > **Dica:** o Markdown tem quebras de linha e aspas, que quebram o JSON se forem interpoladas direto (`"{{ $json.x }}"`). Use `{{ JSON.stringify(...) }}` sem aspas em volta, como no `content` acima, ou monte o body com a opção *Using Fields Below* do nó.
 
+### Roteiro e aula por dia
+
+Crie um plano de estudos com **aiEnabled** (no front, "deixar a IA montar o roteiro"). O n8n então usa, com a mesma chave:
+
+| Rota | Para quê |
+|---|---|
+| `GET /integrations/n8n/roadmaps/pending` | plano da IA ainda sem tópicos (`plan: null` se não houver) |
+| `POST /integrations/n8n/roadmaps/:planId` | grava o roteiro: `{ "topics": [{ "title", "module", "estimatedMinutes", "notes" }] }`; `409` se o plano já tiver tópicos |
+| `GET /integrations/n8n/lessons/next` | próximo tópico sem aula (`topic: null` se acabou) |
+| `POST /integrations/n8n/lessons` com `topicId` | recebe a aula e liga ao tópico |
+
 Regras:
 - `category` e `tags` vão **por nome**; as que não existirem são criadas.
 - `externalId` identifica a aula. Reenviar o mesmo ID (ex.: retry do n8n) **atualiza** a aula da inbox em vez de duplicar. Use algo estável, como o slug do assunto. Não use o ID da execução, que muda a cada vez.

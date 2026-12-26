@@ -2,9 +2,11 @@ import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { instanceToPlain } from 'class-transformer';
 import { ArticlesService } from '../../articles/articles.service';
 import { CategoriesService } from '../../categories/categories.service';
+import { StudyPlansService } from '../../study-plans/study-plans.service';
 import { TagsService } from '../../tags/tags.service';
 import { UsersService } from '../../users/users.service';
 import { N8nLessonDto } from './dto/n8n-lesson.dto';
+import { N8nRoadmapDto } from './dto/n8n-roadmap.dto';
 import { DeliveryOutcome } from './webhook-delivery.entity';
 import { WebhookDeliveriesService } from './webhook-deliveries.service';
 
@@ -23,7 +25,28 @@ export class N8nService {
     private readonly tagsService: TagsService,
     private readonly usersService: UsersService,
     private readonly deliveries: WebhookDeliveriesService,
+    private readonly studyPlansService: StudyPlansService,
   ) {}
+
+  async pendingRoadmap() {
+    const owner = await this.usersService.findOwner();
+    return { plan: await this.studyPlansService.findPendingRoadmap(owner.id) };
+  }
+
+  async receiveRoadmap(planId: number, dto: N8nRoadmapDto) {
+    const owner = await this.usersService.findOwner();
+    const plan = await this.studyPlansService.fillRoadmap(
+      owner.id,
+      planId,
+      dto.topics,
+    );
+    return { planId, topics: plan.topics.length };
+  }
+
+  async nextLesson() {
+    const owner = await this.usersService.findOwner();
+    return this.studyPlansService.findNextLessonTopic(owner.id);
+  }
 
   async receiveLesson(dto: N8nLessonDto): Promise<LessonResult> {
     // A chave do n8n ainda é única; as aulas vão para o dono da base.
@@ -89,6 +112,11 @@ export class N8nService {
     userId: number,
     dto: N8nLessonDto,
   ): Promise<LessonResult> {
+    // Antes de criar a nota: tópico inexistente ou alheio não deixa resto.
+    if (dto.topicId != null) {
+      await this.studyPlansService.assertTopicOwned(userId, dto.topicId);
+    }
+
     const [category, tags] = await Promise.all([
       this.categoriesService.findOrCreateByName(userId, dto.category),
       this.tagsService.findOrCreateByNames(userId, dto.tags ?? []),
@@ -106,6 +134,10 @@ export class N8nService {
       seriesPosition: dto.seriesPosition,
       metadata: dto.metadata,
     });
+
+    if (dto.topicId != null) {
+      await this.studyPlansService.linkLesson(dto.topicId, article.id);
+    }
 
     return {
       status: created ? 'created' : 'updated',

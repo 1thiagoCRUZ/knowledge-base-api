@@ -22,6 +22,13 @@ export class N8nLessonDto {
   @MaxLength(255)
   externalId: string;
 
+  @ApiPropertyOptional({
+    description: 'Tópico do plano de estudos a que esta aula pertence',
+  })
+  @IsOptional()
+  @IsInt()
+  topicId?: number;
+
   @ApiProperty({ example: 'Entendendo JOINs no SQL' })
   @IsString()
   @IsNotEmpty()

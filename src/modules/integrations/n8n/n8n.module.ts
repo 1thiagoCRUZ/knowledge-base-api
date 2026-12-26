@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ArticlesModule } from '../../articles/articles.module';
 import { CategoriesModule } from '../../categories/categories.module';
+import { StudyPlansModule } from '../../study-plans/study-plans.module';
 import { TagsModule } from '../../tags/tags.module';
 import { UsersModule } from '../../users/users.module';
 import { N8nDeliveriesController } from './n8n-deliveries.controller';
@@ -18,6 +19,7 @@ import { WebhookDeliveriesService } from './webhook-deliveries.service';
     CategoriesModule,
     TagsModule,
     UsersModule,
+    StudyPlansModule,
   ],
   controllers: [N8nController, N8nDeliveriesController],
   providers: [N8nService, N8nApiKeyGuard, WebhookDeliveriesService],

@@ -37,6 +37,10 @@ export class StudyPlan {
   @Column({ type: 'text', nullable: true })
   description: string | null;
 
+  /** A IA (via n8n) monta o roteiro e gera as aulas deste plano. */
+  @Column({ default: false })
+  aiEnabled: boolean;
+
   @OneToMany(() => StudyTopic, (topic) => topic.plan)
   topics: StudyTopic[];
 
