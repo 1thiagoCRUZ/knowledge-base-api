@@ -239,6 +239,19 @@ Por enquanto só há um usuário, mas o código já está pronto para vários. A
 
 ## Rodando localmente
 
+### Sem banco (desenvolvimento)
+
+```bash
+npm install
+npm run start:dev             # API em http://localhost:3000/api
+```
+
+Não precisa de Postgres nem de `.env`. Os dados ficam em `dev/data/db.json` (criado na primeira vez, com exemplos). Login: `dev@local.test` / `dev12345`.
+
+Por baixo, o arquivo é carregado num Postgres em memória (PGlite), então busca, links e flashcards se comportam como no banco de verdade. Cada mudança é regravada no JSON em cerca de 1 segundo. Para editar o arquivo à mão, pare o servidor antes. `npm run dev:reset` apaga e recria os exemplos. **É só para desenvolvimento.**
+
+### Com Postgres
+
 Pré-requisitos: Node.js 20+ e PostgreSQL. Com Docker, basta `docker compose up -d`.
 
 ```bash
@@ -246,7 +259,7 @@ npm install
 cp .env.example .env          # preencha JWT_SECRET e ADMIN_*
 npm run migration:run
 npm run seed:admin            # cria seu usuário (rodar de novo redefine a senha)
-npm run start:dev
+npm run start:dev:pg
 ```
 
 ### Variáveis de ambiente
@@ -257,7 +270,9 @@ Veja `.env.example`. A aplicação não sobe se faltar alguma obrigatória. Em b
 
 | Script | O que faz |
 |---|---|
-| `start:dev` | Servidor com hot reload |
+| `start:dev` | Hot reload com os dados em `dev/data/db.json` (sem Postgres) |
+| `start:dev:pg` | Hot reload usando o Postgres do `.env` |
+| `dev:reset` | Apaga o `db.json` e recria os exemplos |
 | `build` / `start:prod` | Compila e roda o build |
 | `test` / `test:cov` | Testes unitários |
 | `test:e2e` | Testes e2e contra Postgres real (`E2E_DB_*`; padrão = o `docker-compose`). Só roda em banco local |

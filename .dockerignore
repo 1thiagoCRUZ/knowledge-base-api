@@ -13,3 +13,5 @@ backups
 docker-compose.yml
 Dockerfile
 test
+dev
+preview

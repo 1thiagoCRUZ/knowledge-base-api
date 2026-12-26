@@ -9,7 +9,7 @@
     "build": "nest build",
     "format": "prettier --write \"src/**/*.ts\"",
     "start": "nest start",
-    "start:dev": "nest start --watch",
+    "start:dev": "ts-node dev/server.ts",
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main",
     "lint": "eslint \"src/**/*.ts\" --fix",
@@ -26,7 +26,9 @@
     "seed:admin": "ts-node -r tsconfig-paths/register src/database/seeds/create-admin.ts",
     "migration:run:prod": "typeorm migration:run -d dist/database/data-source.js",
     "seed:admin:prod": "node dist/database/seeds/create-admin.js",
-    "test:e2e": "jest --config ./test/jest-e2e.json --runInBand"
+    "test:e2e": "jest --config ./test/jest-e2e.json --runInBand",
+    "start:dev:pg": "nest start --watch",
+    "dev:reset": "ts-node dev/server.ts --reset"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.1",
@@ -54,6 +56,8 @@
     "yaml": "^2.9.1"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "@electric-sql/pglite-socket": "^0.3.5",
     "@eslint/eslintrc": "^3.2.0",
     "@eslint/js": "^9.18.0",
     "@nestjs/cli": "^11.0.0",
