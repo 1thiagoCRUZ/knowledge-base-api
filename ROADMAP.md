@@ -1,6 +1,6 @@
-# Roadmap — Second Brain
+# Roadmap — Base de Conhecimento
 
-Objetivo: transformar a API em um **second brain no estilo Obsidian**: notas em Markdown ligadas por `[[wikilinks]]`, com backlinks, **grafo visual** (a API entrega os dados; o front desenha), captura rápida, histórico, busca boa e, mais adiante, revisão espaçada e um assistente que responde só com as suas notas.
+Objetivo: transformar a API em uma **base de conhecimento no estilo Obsidian**: notas em Markdown ligadas por `[[wikilinks]]`, com backlinks, **grafo visual** (a API entrega os dados; o front desenha), captura rápida, histórico, busca boa e, mais adiante, revisão espaçada e um assistente que responde só com as suas notas.
 
 Decisão de modelo: **nota e aula são a mesma entidade** (`Article`). Uma aula gerada pelo n8n é uma nota com `source = n8n` que nasce na inbox.
 

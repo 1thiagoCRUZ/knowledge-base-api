@@ -1,6 +1,6 @@
 # Base de Conhecimento API
 
-API do meu **second brain**: notas/aulas em **Markdown** ligadas por `[[wikilinks]]` (com backlinks e dados para um **grafo** estilo Obsidian), captura rápida em uma **inbox**, lixeira, histórico de versões, **categorias**, **tags** e **séries**, com **busca full-text** em português, uma **Tabela de Estudos** (planos divididos em tópicos) e um **timer Pomodoro** com estatísticas de estudo. As aulas podem ser geradas por um workflow do **n8n** e chegam via webhook na inbox para revisão. O plano de evolução está em [ROADMAP.md](ROADMAP.md).
+API da minha **base de conhecimento**: notas/aulas em **Markdown** ligadas por `[[wikilinks]]` (com backlinks e dados para um **grafo** estilo Obsidian), captura rápida em uma **inbox**, lixeira, histórico de versões, **categorias**, **tags** e **séries**, com **busca full-text** em português, uma **Tabela de Estudos** (planos divididos em tópicos) e um **timer Pomodoro** com estatísticas de estudo. As aulas podem ser geradas por um workflow do **n8n** e chegam via webhook na inbox para revisão. O plano de evolução está em [ROADMAP.md](ROADMAP.md).
 
 Por enquanto é **monousuário**. Não há cadastro público: o único usuário é criado por um script (`npm run seed:admin`), e todas as rotas exigem login, exceto `/auth/login`, `/health` e o webhook do n8n (que usa chave de API).
 

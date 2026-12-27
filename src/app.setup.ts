@@ -47,7 +47,7 @@ export function configureApp(
 export function setupSwagger(app: INestApplication): void {
   const swaggerConfig = new DocumentBuilder()
     .setTitle('Base de Conhecimento API')
-    .setDescription('API do meu second brain')
+    .setDescription('API da minha base de conhecimento')
     .setVersion('1.0')
     .addBearerAuth()
     .build();
