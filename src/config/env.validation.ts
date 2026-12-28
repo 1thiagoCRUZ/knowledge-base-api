@@ -127,6 +127,15 @@ class EnvironmentVariables {
   @IsOptional()
   @IsString()
   GEMINI_MODEL?: string;
+
+  /** Modelo do Whisper para transcrever áudio e pasta onde ele é guardado. */
+  @IsOptional()
+  @IsString()
+  WHISPER_MODEL?: string;
+
+  @IsOptional()
+  @IsString()
+  MODELS_DIR?: string;
 }
 
 export function validateEnv(config: Record<string, unknown>) {

@@ -64,3 +64,6 @@ ANALISE.md
 /.e2e-uploads
 /.e2e-backups
 /dev/data
+
+# Modelos baixados (Whisper)
+/models

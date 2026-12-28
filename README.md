@@ -311,3 +311,7 @@ Veja `.env.example`. A aplicação não sobe se faltar alguma obrigatória. Em b
 ## Slides a partir de uma aula
 
 `POST /articles/:id/slides` começa a geração (o andamento vem de `GET` na mesma rota): a aula vai para o Gemini e vira, na inbox, uma nota com os slides (o front mostra o botão **Gerar slides**). Precisa de `GEMINI_API_KEY` no `.env`; o modelo pode ser trocado em `GEMINI_MODEL`.
+
+## Transcrição de áudio
+
+`POST /transcriptions` (campo `audio`, WAV mono 16 kHz) devolve `{ text }`. Quem transcreve é o Whisper, dentro da própria API: não usa chave e o áudio não sai da máquina. No primeiro uso o modelo é baixado do Hugging Face (`Xenova/whisper-small`, cerca de 250 MB) para `models/`. `WHISPER_MODEL` troca o modelo (`Xenova/whisper-base` é menor e erra mais).

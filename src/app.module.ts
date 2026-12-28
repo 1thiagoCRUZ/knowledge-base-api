@@ -24,6 +24,7 @@ import { N8nModule } from './modules/integrations/n8n/n8n.module';
 import { PomodoroModule } from './modules/pomodoro/pomodoro.module';
 import { StudyPlansModule } from './modules/study-plans/study-plans.module';
 import { SlidesModule } from './modules/slides/slides.module';
+import { TranscriptionModule } from './modules/transcription/transcription.module';
 import { McpModule } from './modules/mcp/mcp.module';
 import { HealthController } from './modules/health/health.controller';
 
@@ -51,6 +52,7 @@ import { HealthController } from './modules/health/health.controller';
     ExportModule,
     McpModule,
     SlidesModule,
+    TranscriptionModule,
   ],
   controllers: [HealthController],
   providers: [
