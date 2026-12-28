@@ -142,7 +142,7 @@ Regras:
 |---|---|
 | `search_notes` | busca nas notas; se nenhuma tiver todas as palavras, aceita qualquer uma |
 | `read_note` | lê uma nota inteira |
-| `capture_note` | cria uma nota na caixa de entrada |
+| `capture_note` | cria uma nota na caixa de entrada; com `kind: "aula"`, ela entra em "Aulas da IA" |
 
 Não há como editar nem apagar por aqui. Tudo é feito em nome do dono da base, e o que a IA ler é enviado ao provedor dela.
 

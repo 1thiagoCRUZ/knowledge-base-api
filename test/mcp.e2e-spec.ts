@@ -62,6 +62,20 @@ describe('MCP (e2e)', () => {
     expect(names.sort()).toEqual(['capture_note', 'read_note', 'search_notes']);
   });
 
+  it('salva como aula quando pedido', async () => {
+    const created = await call('capture_note', {
+      title: `Aula ditada ${Date.now()}`,
+      content: 'Conteúdo.',
+      kind: 'aula',
+    });
+    const id = Number(/id (\d+)/.exec(created.text)![1]);
+    const note = await http()
+      .get(`/articles/${id}`)
+      .set(auth(owner))
+      .expect(200);
+    expect(note.body).toMatchObject({ source: 'n8n', status: 'inbox' });
+  });
+
   it('captura na inbox do dono, acha com uma frase e lê', async () => {
     const word = `zircônio${Date.now()}`;
     const created = await call('capture_note', {

@@ -108,7 +108,11 @@ export class ArticlesService {
   }
 
   /** Captura rápida: só o texto é obrigatório e a nota cai na inbox. */
-  async capture(userId: number, dto: CaptureArticleDto): Promise<Article> {
+  async capture(
+    userId: number,
+    dto: CaptureArticleDto,
+    source: 'manual' | 'n8n' = 'manual',
+  ): Promise<Article> {
     if (dto.categoryId !== undefined) {
       await this.categoriesService.findOne(userId, dto.categoryId);
     }
@@ -123,7 +127,7 @@ export class ArticlesService {
         userId,
         tags,
         slug: await this.generateUniqueSlug(userId, title),
-        source: 'manual',
+        source,
         status: 'inbox',
         aliases: [],
         ...noteKeys(title, []),
