@@ -307,3 +307,7 @@ Veja `.env.example`. A aplicação não sobe se faltar alguma obrigatória. Em b
 | `migration:generate -- src/database/migrations/<nome>` | Gera migration a partir das entidades |
 | `migration:run` / `migration:revert` | Aplica / desfaz a última migration |
 | `seed:admin` | Cria ou atualiza o usuário dono da base |
+
+## Slides a partir de uma aula
+
+`POST /articles/:id/slides` manda a aula para o Gemini e cria, na inbox, uma nota com os slides (o front mostra o botão **Gerar slides**). Precisa de `GEMINI_API_KEY` no `.env`; o modelo pode ser trocado em `GEMINI_MODEL`.

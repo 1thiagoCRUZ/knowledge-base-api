@@ -118,6 +118,15 @@ class EnvironmentVariables {
   @IsOptional()
   @MinLength(32, { message: 'MCP_API_KEY deve ter pelo menos 32 caracteres' })
   MCP_API_KEY?: string;
+
+  /** Chave do Gemini, para gerar slides. Sem ela, a geração fica desativada. */
+  @IsOptional()
+  @IsString()
+  GEMINI_API_KEY?: string;
+
+  @IsOptional()
+  @IsString()
+  GEMINI_MODEL?: string;
 }
 
 export function validateEnv(config: Record<string, unknown>) {
