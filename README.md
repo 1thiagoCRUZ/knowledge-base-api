@@ -310,4 +310,4 @@ Veja `.env.example`. A aplicação não sobe se faltar alguma obrigatória. Em b
 
 ## Slides a partir de uma aula
 
-`POST /articles/:id/slides` manda a aula para o Gemini e cria, na inbox, uma nota com os slides (o front mostra o botão **Gerar slides**). Precisa de `GEMINI_API_KEY` no `.env`; o modelo pode ser trocado em `GEMINI_MODEL`.
+`POST /articles/:id/slides` começa a geração (o andamento vem de `GET` na mesma rota): a aula vai para o Gemini e vira, na inbox, uma nota com os slides (o front mostra o botão **Gerar slides**). Precisa de `GEMINI_API_KEY` no `.env`; o modelo pode ser trocado em `GEMINI_MODEL`.

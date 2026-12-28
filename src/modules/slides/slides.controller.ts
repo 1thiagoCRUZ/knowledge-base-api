@@ -1,5 +1,7 @@
 import {
   Controller,
+  Get,
+  HttpCode,
   Param,
   ParseIntPipe,
   Post,
@@ -17,14 +19,24 @@ import { SlidesService } from './slides.service';
 export class SlidesController {
   constructor(private readonly slides: SlidesService) {}
 
-  /** Gera, com o Gemini, uma apresentação a partir da aula. */
+  /** Começa a gerar, com o Gemini, uma apresentação a partir da aula. */
   @Post(':id/slides')
+  @HttpCode(202)
   @UseGuards(ThrottlerGuard)
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
-  generate(
+  start(
     @Param('id', ParseIntPipe) id: number,
     @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.slides.generate(user.id, id);
+    return this.slides.start(user.id, id);
+  }
+
+  /** Andamento da geração. */
+  @Get(':id/slides')
+  status(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.slides.status(user.id, id);
   }
 }

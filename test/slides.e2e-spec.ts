@@ -10,10 +10,22 @@ describe('Slides pela IA (e2e)', () => {
   const http = () => request(app.getHttpServer());
   const reply = (text: string, finishReason = 'STOP') =>
     new Response(
-      JSON.stringify({
+      `data: ${JSON.stringify({
         candidates: [{ finishReason, content: { parts: [{ text }] } }],
-      }),
+      })}\r\n\r\n`,
     );
+  const generate = async (id: number) => {
+    const url = `/articles/${id}/slides`;
+    await http().post(url).set(auth(owner)).expect(202);
+    for (;;) {
+      const job = (await http().get(url).set(auth(owner)).expect(200)).body as {
+        status: string;
+        noteId: number;
+      };
+      if (job.status !== 'running') return job;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  };
   const lesson = async (content: string) =>
     (
       await http()
@@ -39,12 +51,10 @@ describe('Slides pela IA (e2e)', () => {
   it('cria a apresentação na inbox sem mexer na aula', async () => {
     const source = await lesson('Git guarda o histórico.');
     gemini.mockResolvedValue(reply('```markdown\n# Git\n```'));
-    const created = await http()
-      .post(`/articles/${source.id}/slides`)
-      .set(auth(owner))
-      .expect(201);
+    const job = await generate(source.id);
+    expect(job.status).toBe('done');
     const note = await http()
-      .get(`/articles/${(created.body as { id: number }).id}`)
+      .get(`/articles/${job.noteId}`)
       .set(auth(owner))
       .expect(200);
     expect(note.body).toMatchObject({
@@ -56,19 +66,16 @@ describe('Slides pela IA (e2e)', () => {
 
   it('não lê aula de outro usuário nem chama o Gemini', async () => {
     const source = await lesson('segredo');
-    await http()
-      .post(`/articles/${source.id}/slides`)
-      .set(auth(other))
-      .expect(404);
+    const url = `/articles/${source.id}/slides`;
+    await http().post(url).set(auth(other)).expect(404);
     expect(gemini).not.toHaveBeenCalled();
+    const job = await http().get(url).set(auth(other)).expect(200);
+    expect(job.body).toEqual({ status: 'idle' });
   });
 
-  it('não cria nota quando a resposta vem cortada', async () => {
+  it('avisa o erro quando a resposta vem cortada', async () => {
     const source = await lesson('texto');
     gemini.mockResolvedValue(reply('# pela metade', 'MAX_TOKENS'));
-    await http()
-      .post(`/articles/${source.id}/slides`)
-      .set(auth(owner))
-      .expect(502);
+    expect((await generate(source.id)).status).toBe('error');
   });
 });
