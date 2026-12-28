@@ -11,6 +11,15 @@ import { SLIDES_PROMPT } from './slides-prompt';
 
 const API = 'https://generativelanguage.googleapis.com/v1beta/models';
 const DECK = /^\s*<!--\s*tema:/;
+const RETRY_AFTER_MS = [3_000, 8_000];
+
+function refusal(status: number) {
+  if (status === 429)
+    return 'Limite de uso do Gemini atingido. Tente mais tarde.';
+  if (status >= 500)
+    return 'O Gemini está sobrecarregado agora. Tente de novo em alguns minutos.';
+  return `O Gemini recusou o pedido (${status}). Confira a chave e o modelo.`;
+}
 
 interface GeminiResponse {
   candidates?: {
@@ -68,9 +77,8 @@ export class SlidesService {
   private async ask(key: string, lesson: string): Promise<string> {
     const model =
       this.config.get<string>('GEMINI_MODEL') || 'gemini-flash-latest';
-    let response: Response;
-    try {
-      response = await fetch(`${API}/${model}:generateContent`, {
+    const send = () =>
+      fetch(`${API}/${model}:generateContent`, {
         method: 'POST',
         // A chave vai no header, nunca na URL: URL aparece em log.
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
@@ -80,6 +88,15 @@ export class SlidesService {
         }),
         signal: AbortSignal.timeout(120_000),
       });
+    let response: Response;
+    try {
+      response = await send();
+      // 503 é pico de demanda do modelo e costuma passar em segundos.
+      for (const wait of RETRY_AFTER_MS) {
+        if (response.status !== 503) break;
+        await new Promise((resolve) => setTimeout(resolve, wait));
+        response = await send();
+      }
     } catch (error) {
       this.logger.warn(`Gemini sem resposta: ${String(error)}`);
       throw new BadGatewayException('O Gemini não respondeu. Tente de novo.');
@@ -88,11 +105,7 @@ export class SlidesService {
     if (!response.ok) {
       const detail = (await response.text()).slice(0, 500);
       this.logger.warn(`Gemini respondeu ${response.status}: ${detail}`);
-      throw new BadGatewayException(
-        response.status === 429
-          ? 'Limite de uso do Gemini atingido. Tente mais tarde.'
-          : `O Gemini recusou o pedido (${response.status}). Confira a chave e o modelo.`,
-      );
+      throw new BadGatewayException(refusal(response.status));
     }
 
     const candidate = ((await response.json()) as GeminiResponse)
