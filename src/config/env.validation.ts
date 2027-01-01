@@ -5,6 +5,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  IsUrl,
   Matches,
   Max,
   Min,
@@ -113,6 +114,18 @@ class EnvironmentVariables {
   @IsOptional()
   @MinLength(32, { message: 'N8N_API_KEY deve ter pelo menos 32 caracteres' })
   N8N_API_KEY?: string;
+
+  /** Webhook do n8n avisado quando um assunto novo espera roteiro. Vazio = sem aviso. */
+  @IsOptional()
+  @IsUrl(
+    {
+      require_tld: false,
+      require_protocol: true,
+      protocols: ['http', 'https'],
+    },
+    { message: 'N8N_WEBHOOK_URL deve ser um endereço http(s)' },
+  )
+  N8N_WEBHOOK_URL?: string;
 
   /** Chave do cliente MCP (header X-API-Key). Sem ela, o /mcp fica desativado. */
   @IsOptional()

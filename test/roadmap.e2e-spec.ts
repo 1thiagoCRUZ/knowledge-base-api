@@ -1,4 +1,6 @@
 import { NestExpressApplication } from '@nestjs/platform-express';
+import { createServer, IncomingMessage, Server } from 'http';
+import { AddressInfo } from 'net';
 import request from 'supertest';
 import { auth, createApp, createUser, ownerOf, TestUser } from './helpers/app';
 
@@ -36,7 +38,25 @@ describe('Roteiro e aulas pela IA (e2e)', () => {
     category: 'Estudos',
   });
 
+  let n8n: Server;
+  const notices: { key?: string; body: unknown }[] = [];
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 300));
+
   beforeAll(async () => {
+    n8n = createServer((req: IncomingMessage, res) => {
+      let raw = '';
+      req.on('data', (chunk: Buffer) => (raw += chunk.toString()));
+      req.on('end', () => {
+        notices.push({
+          key: req.headers['x-api-key'] as string,
+          body: JSON.parse(raw),
+        });
+        res.end();
+      });
+    });
+    await new Promise<void>((resolve) => n8n.listen(0, '127.0.0.1', resolve));
+    const { port } = n8n.address() as AddressInfo;
+    process.env.N8N_WEBHOOK_URL = `http://127.0.0.1:${port}/webhook`;
     app = await createApp();
     await createUser(app, 'roadmap');
     owner = await ownerOf(app);
@@ -53,6 +73,8 @@ describe('Roteiro e aulas pela IA (e2e)', () => {
   });
   afterAll(async () => {
     await app.close();
+    process.env.N8N_WEBHOOK_URL = '';
+    n8n.close();
   });
 
   it('exige a chave', async () => {
@@ -66,6 +88,35 @@ describe('Roteiro e aulas pela IA (e2e)', () => {
     await createPlan(other, { title: 'De outra pessoa', aiEnabled: true });
     expect(await pending()).toBeNull();
     expect((await next()).topic).toBeNull();
+  });
+
+  it('avisa o n8n só quando um plano da IA fica sem roteiro', async () => {
+    notices.length = 0;
+    await createPlan(other, { title: 'Sem IA' });
+    await createPlan(other, {
+      title: 'Já tem tópicos',
+      aiEnabled: true,
+      topics: [{ title: 'a' }],
+    });
+    await settle();
+    expect(notices).toEqual([]);
+
+    const planId = await createPlan(other, { title: 'Liga depois' });
+    const enable = () =>
+      http()
+        .patch(`/study-plans/${planId}`)
+        .set(auth(other))
+        .send({ aiEnabled: true })
+        .expect(200);
+    await enable();
+    await enable();
+    await settle();
+    expect(notices).toEqual([
+      {
+        key: process.env.N8N_API_KEY,
+        body: { event: 'roadmap.pending', planId },
+      },
+    ]);
   });
 
   it('monta o roteiro uma vez e entrega uma aula por tópico, em ordem', async () => {

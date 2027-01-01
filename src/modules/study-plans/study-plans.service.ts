@@ -9,6 +9,7 @@ import { instanceToPlain } from 'class-transformer';
 import { EntityManager, Repository } from 'typeorm';
 import { Article } from '../articles/article.entity';
 import { ArticlesService } from '../articles/articles.service';
+import { RoadmapNotifier } from './roadmap-notifier';
 import { StudyPlan } from './study-plan.entity';
 import { StudyTopic, StudyTopicStatus } from './study-topic.entity';
 import {
@@ -85,6 +86,7 @@ export class StudyPlansService {
     @InjectRepository(StudyTopic)
     private readonly topicsRepository: Repository<StudyTopic>,
     private readonly articlesService: ArticlesService,
+    private readonly notifier: RoadmapNotifier,
   ) {}
 
   // ---------------------------------------------------------------- planos
@@ -220,6 +222,9 @@ export class StudyPlansService {
       },
     );
 
+    if (dto.aiEnabled && topics.length === 0) {
+      this.notifier.roadmapPending(planId);
+    }
     return this.findOne(userId, planId);
   }
 
@@ -231,10 +236,14 @@ export class StudyPlansService {
     if (dto.description !== undefined) {
       plan.description = dto.description;
     }
+    const turnedOn = dto.aiEnabled === true && !plan.aiEnabled;
     if (dto.aiEnabled !== undefined) {
       plan.aiEnabled = dto.aiEnabled;
     }
     await this.plansRepository.save(plan);
+    if (turnedOn && !(await this.topicsRepository.existsBy({ planId: id }))) {
+      this.notifier.roadmapPending(id);
+    }
     return this.findOne(userId, id);
   }
 
@@ -358,12 +367,17 @@ export class StudyPlansService {
     topics: CreateStudyTopicDto[],
   ) {
     await this.findOwnedPlan(userId, planId);
-    if (await this.topicsRepository.existsBy({ planId })) {
-      throw new ConflictException('Este plano já tem roteiro.');
-    }
-    await this.topicsRepository.manager.transaction((manager) =>
-      this.insertTopics(manager, planId, topics, 0),
-    );
+    await this.topicsRepository.manager.transaction(async (manager) => {
+      // Trava o plano: com o aviso e o agendamento, duas entregas podem chegar juntas.
+      await manager.findOne(StudyPlan, {
+        where: { id: planId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (await manager.existsBy(StudyTopic, { planId })) {
+        throw new ConflictException('Este plano já tem roteiro.');
+      }
+      await this.insertTopics(manager, planId, topics, 0);
+    });
     return this.findOne(userId, planId);
   }
 

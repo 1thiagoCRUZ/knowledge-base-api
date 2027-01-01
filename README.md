@@ -127,6 +127,8 @@ Crie um plano de estudos com **aiEnabled** (no front, "deixar a IA montar o rote
 | `GET /integrations/n8n/lessons/next` | próximo tópico sem aula (`topic: null` se acabou) |
 | `POST /integrations/n8n/lessons` com `topicId` | recebe a aula e liga ao tópico |
 
+**Aviso na hora (opcional).** Sem isto, o roteiro espera o próximo horário do agendamento. Com `N8N_WEBHOOK_URL` no `.env`, a API faz um `POST` nesse endereço quando um assunto com IA é criado (ou a IA é ligada num plano sem tópicos), com `{ "event": "roadmap.pending", "planId" }` e o header `X-API-Key: <N8N_API_KEY>`. No n8n, é um nó **Webhook** (POST, autenticação *Header Auth* com a mesma credencial) ligado ao início do fluxo do roteiro. O workflow precisa estar ativo. Se o aviso falhar, o agendamento continua valendo.
+
 Regras:
 - `category` e `tags` vão **por nome**; as que não existirem são criadas.
 - `externalId` identifica a aula. Reenviar o mesmo ID (ex.: retry do n8n) **atualiza** a aula da inbox em vez de duplicar. Use algo estável, como o slug do assunto. Não use o ID da execução, que muda a cada vez.
